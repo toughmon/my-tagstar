@@ -28,11 +28,11 @@ interface CounterRecommendation {
 
 // Stitch 디자인 상단에 고정 배치되는 주요 보스 퀵 선택 순서 + 나머지 6성 보스
 const PRIORITY_BOSS_IDS = [
-  's2-snorlax',
-  's3-hooh',
-  's3-lugia',
-  's2-kyogre',
-  's2-koraidon',
+  's2-005', // 잠만보
+  's3-002', // 칠색조
+  's3-001', // 루기아
+  's2-001', // 가이오가
+  's2-003', // 코라이돈
 ];
 
 const QUICK_BOSS_LIST: SixStarChip[] = [
@@ -177,7 +177,7 @@ export default function MatchupSearchScreen() {
                       <Image
                         source={selectedBoss.imageSource}
                         style={styles.bossThumbImg}
-                        resizeMode="cover"
+                        resizeMode="contain"
                       />
                     ) : (
                       <View style={styles.bossThumbFallback}>
@@ -267,7 +267,7 @@ export default function MatchupSearchScreen() {
                     <Image
                       source={item.chip.imageSource}
                       style={styles.counterThumbImg}
-                      resizeMode="cover"
+                      resizeMode="contain"
                     />
                   ) : (
                     <View style={styles.bossThumbFallback}>
@@ -418,8 +418,8 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   bossThumbBox: {
-    width: 64,
-    height: 80,
+    width: 112,
+    height: 63,
     borderRadius: RADIUS.sm,
     backgroundColor: COLORS.surfaceContainerHigh,
     borderWidth: 1,
@@ -520,8 +520,8 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   counterThumbBox: {
-    width: 48,
-    height: 64,
+    width: 80,
+    height: 45,
     borderRadius: RADIUS.sm,
     backgroundColor: COLORS.surfaceContainerHigh,
     borderWidth: 1,

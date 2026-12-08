@@ -17,14 +17,14 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Brightness from 'expo-brightness';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { COLORS, RADIUS } from '@/constants/theme';
-import { STITCH_IMAGES } from '@/data/chips';
+import { SUPPORT_PRESET_IMAGES } from '@/data/chips';
 import { PresetSupportArtKey, SupportCard, useTagStar } from '@/store/TagStarContext';
 import { SampleQrSvg } from '@/components/SampleQrSvg';
 
 const PRESET_ART_MAP: Record<PresetSupportArtKey, ImageSourcePropType> = {
-  mimikyu: STITCH_IMAGES.supportMimikyu,
-  keldeo: STITCH_IMAGES.keldeo,
-  miraidon: STITCH_IMAGES.miraidon,
+  mimikyu: SUPPORT_PRESET_IMAGES.mimikyu,
+  keldeo: SUPPORT_PRESET_IMAGES.keldeo,
+  miraidon: SUPPORT_PRESET_IMAGES.miraidon,
 };
 
 export default function SupportScanScreen() {

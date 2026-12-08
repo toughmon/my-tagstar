@@ -4,10 +4,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { COLORS, RADIUS } from '@/constants/theme';
-import { ChipSeries, SIX_STAR_CHIPS } from '@/data/chips';
+import { ChipSeries, SIX_STAR_CHIPS, SixStarChip } from '@/data/chips';
 import { useTagStar } from '@/store/TagStarContext';
 import { ChipTile } from '@/components/ChipTile';
 import { StitchSwitch } from '@/components/StitchSwitch';
+import { ChipDetailModal } from '@/components/ChipDetailModal';
 
 type SeriesFilter = 'all' | ChipSeries;
 
@@ -22,6 +23,7 @@ export default function CollectionScreen() {
   const { acquiredIds, toggleAcquired } = useTagStar();
   const [selectedSeries, setSelectedSeries] = useState<SeriesFilter>(2);
   const [editLocked, setEditLocked] = useState(false);
+  const [detailChip, setDetailChip] = useState<SixStarChip | null>(null);
 
   const filteredChips = useMemo(() => {
     if (selectedSeries === 'all') return SIX_STAR_CHIPS;
@@ -103,7 +105,7 @@ export default function CollectionScreen() {
       <FlatList
         data={filteredChips}
         keyExtractor={(item) => item.id}
-        numColumns={3}
+        numColumns={2}
         contentContainerStyle={styles.gridContent}
         columnWrapperStyle={styles.gridRow}
         renderItem={({ item }) => (
@@ -112,9 +114,20 @@ export default function CollectionScreen() {
               chip={item}
               acquired={acquiredIds.has(item.id)}
               onPress={() => handleToggleChip(item.id)}
+              onLongPress={() => setDetailChip(item)}
             />
           </View>
         )}
+        ListFooterComponent={
+          <Text style={styles.footerHint}>칩을 길게 누르면 실물 앞·뒷면과 상세 스펙을 볼 수 있어요</Text>
+        }
+      />
+
+      <ChipDetailModal
+        chip={detailChip}
+        acquired={detailChip ? acquiredIds.has(detailChip.id) : false}
+        onClose={() => setDetailChip(null)}
+        onToggleAcquired={editLocked ? undefined : (id) => handleToggleChip(id)}
       />
     </SafeAreaView>
   );
@@ -212,7 +225,13 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   cellWrapper: {
-    width: '33.333%',
+    width: '50%',
     paddingHorizontal: 6,
+  },
+  footerHint: {
+    textAlign: 'center',
+    fontSize: 12,
+    color: COLORS.onSurfaceVariant,
+    marginTop: 4,
   },
 });

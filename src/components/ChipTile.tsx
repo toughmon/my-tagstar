@@ -1,7 +1,7 @@
 import React from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { COLORS, RADIUS, TYPE_META } from '@/constants/theme';
+import { COLORS, RADIUS } from '@/constants/theme';
 import { SixStarChip } from '@/data/chips';
 import { TypeBadge } from '@/components/TypeBadge';
 
@@ -9,72 +9,64 @@ interface ChipTileProps {
   chip: SixStarChip;
   acquired: boolean;
   onPress: () => void;
+  onLongPress?: () => void;
 }
 
-export function ChipTile({ chip, acquired, onPress }: ChipTileProps) {
-  const moveMeta = TYPE_META[chip.moveType];
-
+export function ChipTile({ chip, acquired, onPress, onLongPress }: ChipTileProps) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ selected: acquired }}
       onPress={onPress}
+      onLongPress={onLongPress}
+      delayLongPress={280}
       style={({ pressed }) => [
         styles.card,
         acquired ? styles.cardAcquired : styles.cardUnacquired,
         pressed && styles.cardPressed,
       ]}
     >
-      {/* Top row: chip code + stars icon or 미획득 */}
+      {/* Top row: official code + acquired star or 미획득 */}
       <View style={styles.topRow}>
         <Text style={[styles.codeText, acquired ? styles.codeOwned : styles.codeUnowned]}>
           {chip.code}
         </Text>
-        {acquired ? (
-          <MaterialCommunityIcons name="star-circle" size={15} color={COLORS.secondary} />
-        ) : (
-          <Text style={styles.unownedLabel}>미획득</Text>
-        )}
-      </View>
-
-      {/* Center 3:4 artwork container */}
-      <View style={styles.artworkBox}>
-        {chip.imageSource ? (
-          <>
-            <Image
-              source={chip.imageSource}
-              style={[styles.chipImage, !acquired && styles.dimmedImage]}
-              resizeMode="cover"
-            />
-            {!acquired && <View style={styles.desaturateOverlay} />}
-          </>
-        ) : (
-          <View style={[styles.placeholderInner, !acquired && styles.dimmedPlaceholder]}>
-            <View style={[styles.placeholderOrb, { borderColor: moveMeta.color }]}>
-              <MaterialCommunityIcons
-                name="pokeball"
-                size={26}
-                color={acquired ? moveMeta.color : COLORS.onSurfaceVariant}
-              />
+        <View style={styles.topRightGroup}>
+          {chip.gimmick ? (
+            <View style={[styles.gimmickBadge, !acquired && styles.dimmedBadge]}>
+              <Text style={styles.gimmickText}>{chip.gimmick}</Text>
             </View>
-            <Text style={styles.starsText}>★★★★★★</Text>
-            {chip.gimmick ? (
-              <View style={styles.gimmickPill}>
-                <Text style={styles.gimmickText}>{chip.gimmick}</Text>
-              </View>
-            ) : null}
-          </View>
-        )}
+          ) : null}
+          {acquired ? (
+            <MaterialCommunityIcons name="star-circle" size={16} color={COLORS.secondary} />
+          ) : (
+            <Text style={styles.unownedLabel}>미획득</Text>
+          )}
+        </View>
       </View>
 
-      {/* Bottom row: Pokémon name + compact move type pill */}
+      {/* Center horizontal 300:169 real physical tag PNG */}
+      <View style={styles.artworkBox}>
+        <Image
+          source={chip.imageSource}
+          style={[styles.chipImage, !acquired && styles.dimmedImage]}
+          resizeMode="contain"
+        />
+      </View>
+
+      {/* Bottom row: Pokémon name + move name & type */}
       <View style={styles.bottomRow}>
-        <Text
-          numberOfLines={1}
-          style={[styles.name, acquired ? styles.nameOwned : styles.nameUnowned]}
-        >
-          {chip.nameKo}
-        </Text>
+        <View style={styles.nameBlock}>
+          <Text
+            numberOfLines={1}
+            style={[styles.name, acquired ? styles.nameOwned : styles.nameUnowned]}
+          >
+            {chip.nameKo}
+          </Text>
+          <Text numberOfLines={1} style={styles.moveSubText}>
+            {chip.moveNameKo}
+          </Text>
+        </View>
         <View style={!acquired ? styles.dimmedBadge : undefined}>
           <TypeBadge type={chip.moveType} size="xs" />
         </View>
@@ -88,27 +80,30 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.surfaceContainer,
     borderRadius: RADIUS.md,
-    gap: 5,
+    gap: 6,
   },
   cardAcquired: {
     borderWidth: 2,
     borderColor: COLORS.secondary,
-    padding: 4,
+    padding: 7,
   },
   cardUnacquired: {
     borderWidth: 1,
     borderColor: COLORS.outlineVariant,
-    padding: 5,
+    padding: 8,
   },
   cardPressed: {
-    transform: [{ scale: 0.96 }],
+    transform: [{ scale: 0.97 }],
   },
   topRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 3,
-    paddingTop: 2,
+  },
+  topRightGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   codeText: {
     fontSize: 11,
@@ -121,59 +116,7 @@ const styles = StyleSheet.create({
   codeUnowned: {
     color: COLORS.onSurfaceVariant,
   },
-  unownedLabel: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: COLORS.onSurfaceVariant,
-  },
-  artworkBox: {
-    width: '100%',
-    aspectRatio: 0.75,
-    borderRadius: RADIUS.sm,
-    backgroundColor: COLORS.surfaceContainerHigh,
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  chipImage: {
-    width: '100%',
-    height: '100%',
-  },
-  dimmedImage: {
-    opacity: 0.42,
-  },
-  desaturateOverlay: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    backgroundColor: 'rgba(11, 14, 23, 0.32)',
-  },
-  placeholderInner: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    padding: 6,
-  },
-  dimmedPlaceholder: {
-    opacity: 0.45,
-  },
-  placeholderOrb: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    borderWidth: 1.5,
-    backgroundColor: COLORS.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  starsText: {
-    fontSize: 8,
-    color: COLORS.secondary,
-    letterSpacing: 0.5,
-  },
-  gimmickPill: {
+  gimmickBadge: {
     backgroundColor: COLORS.tertiaryContainer,
     paddingHorizontal: 5,
     paddingVertical: 1,
@@ -184,18 +127,40 @@ const styles = StyleSheet.create({
     fontSize: 9,
     fontWeight: '700',
   },
+  unownedLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: COLORS.onSurfaceVariant,
+  },
+  artworkBox: {
+    width: '100%',
+    aspectRatio: 300 / 169,
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.surfaceContainerHigh,
+    padding: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chipImage: {
+    width: '100%',
+    height: '100%',
+  },
+  dimmedImage: {
+    opacity: 0.34,
+  },
   bottomRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 4,
-    paddingHorizontal: 3,
-    paddingBottom: 2,
+    gap: 6,
+  },
+  nameBlock: {
+    flex: 1,
+    gap: 1,
   },
   name: {
-    flex: 1,
-    fontSize: 12,
-    fontWeight: '700',
+    fontSize: 13,
+    fontWeight: '800',
   },
   nameOwned: {
     color: COLORS.onSurface,
@@ -203,7 +168,12 @@ const styles = StyleSheet.create({
   nameUnowned: {
     color: COLORS.onSurfaceVariant,
   },
+  moveSubText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: COLORS.onSurfaceVariant,
+  },
   dimmedBadge: {
-    opacity: 0.72,
+    opacity: 0.65,
   },
 });

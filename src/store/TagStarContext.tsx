@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Directory, File, Paths } from 'expo-file-system';
 
@@ -96,18 +97,23 @@ export function TagStarProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const addSupportCard = useCallback(async (title: string, pickedImageUri: string) => {
-    const cardsDir = new Directory(Paths.document, 'support-cards');
-    if (!cardsDir.exists) {
-      cardsDir.create({ idempotent: true });
+    let savedUri = pickedImageUri;
+
+    if (Platform.OS !== 'web') {
+      const cardsDir = new Directory(Paths.document, 'support-cards');
+      if (!cardsDir.exists) {
+        cardsDir.create({ idempotent: true });
+      }
+
+      const extMatch = pickedImageUri.match(/\.(png|jpg|jpeg|webp)$/i);
+      const ext = extMatch ? extMatch[1].toLowerCase() : 'jpg';
+      const fileName = `support_${Date.now()}.${ext}`;
+
+      const sourceFile = new File(pickedImageUri);
+      const destFile = new File(cardsDir, fileName);
+      await sourceFile.copy(destFile);
+      savedUri = destFile.uri;
     }
-
-    const extMatch = pickedImageUri.match(/\.(png|jpg|jpeg|webp)$/i);
-    const ext = extMatch ? extMatch[1].toLowerCase() : 'jpg';
-    const fileName = `support_${Date.now()}.${ext}`;
-
-    const sourceFile = new File(pickedImageUri);
-    const destFile = new File(cardsDir, fileName);
-    await sourceFile.copy(destFile);
 
     setSupportCards((prev) => {
       const nextNum = String(prev.length + 1).padStart(2, '0');
@@ -115,7 +121,7 @@ export function TagStarProvider({ children }: { children: React.ReactNode }) {
         id: `card_${Date.now()}`,
         code: `QR-${nextNum}`,
         title: title.trim() || `서포트 티켓 ${nextNum}`,
-        imageUri: destFile.uri,
+        imageUri: savedUri,
         createdAt: Date.now(),
       };
       const next = [newCard, ...prev].map((c, idx) => ({
@@ -132,7 +138,7 @@ export function TagStarProvider({ children }: { children: React.ReactNode }) {
   const removeSupportCard = useCallback(async (cardId: string) => {
     setSupportCards((prev) => {
       const target = prev.find((c) => c.id === cardId);
-      if (target?.imageUri) {
+      if (target?.imageUri && Platform.OS !== 'web') {
         try {
           const file = new File(target.imageUri);
           if (file.exists) {
