@@ -2,10 +2,16 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Directory, File, Paths } from 'expo-file-system';
 
+export type PresetSupportArtKey = 'mimikyu' | 'keldeo' | 'miraidon';
+
 export interface SupportCard {
   id: string;
+  code: string;
   title: string;
-  imageUri: string;
+  /** 사용자가 카메라/갤러리로 직접 등록한 카드 이미지 URI */
+  imageUri?: string;
+  /** 기본 샘플 서포트 티켓용 내장 아트웍 키 */
+  presetArtKey?: PresetSupportArtKey;
   createdAt: number;
 }
 
@@ -23,12 +29,36 @@ const STORAGE_KEYS = {
   SUPPORT_CARDS: '@my_tagstar/support_cards_v1',
 } as const;
 
+const DEFAULT_PRESET_CARDS: SupportCard[] = [
+  {
+    id: 'preset_mimikyu',
+    code: 'QR-01',
+    title: '따라큐 서포트 티켓',
+    presetArtKey: 'mimikyu',
+    createdAt: 1,
+  },
+  {
+    id: 'preset_sirfetchd',
+    code: 'QR-02',
+    title: '창파나이트 서포트',
+    presetArtKey: 'keldeo',
+    createdAt: 2,
+  },
+  {
+    id: 'preset_duraludon',
+    code: 'QR-03',
+    title: '두랄로돈 서포트',
+    presetArtKey: 'miraidon',
+    createdAt: 3,
+  },
+];
+
 const TagStarContext = createContext<TagStarContextValue | null>(null);
 
 export function TagStarProvider({ children }: { children: React.ReactNode }) {
   const [isHydrated, setIsHydrated] = useState(false);
   const [acquiredList, setAcquiredList] = useState<string[]>([]);
-  const [supportCards, setSupportCards] = useState<SupportCard[]>([]);
+  const [supportCards, setSupportCards] = useState<SupportCard[]>(DEFAULT_PRESET_CARDS);
 
   useEffect(() => {
     async function loadLocalData() {
@@ -37,10 +67,10 @@ export function TagStarProvider({ children }: { children: React.ReactNode }) {
           AsyncStorage.getItem(STORAGE_KEYS.ACQUIRED_CHIPS),
           AsyncStorage.getItem(STORAGE_KEYS.SUPPORT_CARDS),
         ]);
-        if (rawAcquired) {
+        if (rawAcquired !== null) {
           setAcquiredList(JSON.parse(rawAcquired));
         }
-        if (rawCards) {
+        if (rawCards !== null) {
           setSupportCards(JSON.parse(rawCards));
         }
       } catch (err) {
@@ -79,15 +109,19 @@ export function TagStarProvider({ children }: { children: React.ReactNode }) {
     const destFile = new File(cardsDir, fileName);
     await sourceFile.copy(destFile);
 
-    const newCard: SupportCard = {
-      id: `card_${Date.now()}`,
-      title: title.trim() || '서포트 티켓',
-      imageUri: destFile.uri,
-      createdAt: Date.now(),
-    };
-
     setSupportCards((prev) => {
-      const next = [newCard, ...prev];
+      const nextNum = String(prev.length + 1).padStart(2, '0');
+      const newCard: SupportCard = {
+        id: `card_${Date.now()}`,
+        code: `QR-${nextNum}`,
+        title: title.trim() || `서포트 티켓 ${nextNum}`,
+        imageUri: destFile.uri,
+        createdAt: Date.now(),
+      };
+      const next = [newCard, ...prev].map((c, idx) => ({
+        ...c,
+        code: `QR-${String(idx + 1).padStart(2, '0')}`,
+      }));
       AsyncStorage.setItem(STORAGE_KEYS.SUPPORT_CARDS, JSON.stringify(next)).catch((err) =>
         console.warn('서포트카드 저장 실패:', err)
       );
@@ -98,7 +132,7 @@ export function TagStarProvider({ children }: { children: React.ReactNode }) {
   const removeSupportCard = useCallback(async (cardId: string) => {
     setSupportCards((prev) => {
       const target = prev.find((c) => c.id === cardId);
-      if (target) {
+      if (target?.imageUri) {
         try {
           const file = new File(target.imageUri);
           if (file.exists) {
@@ -108,7 +142,12 @@ export function TagStarProvider({ children }: { children: React.ReactNode }) {
           console.warn('카드 이미지 파일 삭제 실패:', err);
         }
       }
-      const next = prev.filter((c) => c.id !== cardId);
+      const next = prev
+        .filter((c) => c.id !== cardId)
+        .map((c, idx) => ({
+          ...c,
+          code: `QR-${String(idx + 1).padStart(2, '0')}`,
+        }));
       AsyncStorage.setItem(STORAGE_KEYS.SUPPORT_CARDS, JSON.stringify(next)).catch((err) =>
         console.warn('서포트카드 삭제 반영 실패:', err)
       );

@@ -1,12 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { FlatList, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
-import { COLORS } from '@/constants/theme';
+import { COLORS, RADIUS } from '@/constants/theme';
 import { ChipSeries, SIX_STAR_CHIPS } from '@/data/chips';
 import { useTagStar } from '@/store/TagStarContext';
 import { ChipTile } from '@/components/ChipTile';
+import { StitchSwitch } from '@/components/StitchSwitch';
 
 type SeriesFilter = 'all' | ChipSeries;
 
@@ -19,7 +20,7 @@ const TABS: { key: SeriesFilter; label: string }[] = [
 
 export default function CollectionScreen() {
   const { acquiredIds, toggleAcquired } = useTagStar();
-  const [selectedSeries, setSelectedSeries] = useState<SeriesFilter>('all');
+  const [selectedSeries, setSelectedSeries] = useState<SeriesFilter>(2);
   const [editLocked, setEditLocked] = useState(false);
 
   const filteredChips = useMemo(() => {
@@ -45,57 +46,60 @@ export default function CollectionScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.title}>6성 태그스타 도감</Text>
-          <Text style={styles.subtitle}>칩을 터치해 획득(ON / OFF) 상태를 체크하세요</Text>
-        </View>
-        <Pressable
-          style={[styles.lockBtn, editLocked && styles.lockBtnActive]}
-          onPress={() => setEditLocked((v) => !v)}
-        >
-          <Ionicons
-            name={editLocked ? 'lock-closed' : 'lock-open-outline'}
-            size={15}
-            color={editLocked ? COLORS.white : COLORS.textSecondary}
+      {/* Top Header + Series Tabs + Progress Banner */}
+      <View style={styles.headerBlock}>
+        <View style={styles.topRow}>
+          <Text style={styles.headline}>6성 태그스타 도감</Text>
+          <StitchSwitch
+            label="오터치 잠금"
+            value={editLocked}
+            onValueChange={setEditLocked}
+            activeVariant="secondary"
           />
-          <Text style={[styles.lockText, editLocked && { color: COLORS.white }]}>
-            {editLocked ? '잠김' : '오터치 잠금'}
-          </Text>
-        </Pressable>
-      </View>
-
-      <View style={styles.segmentRow}>
-        {TABS.map((tab) => {
-          const active = selectedSeries === tab.key;
-          return (
-            <Pressable
-              key={String(tab.key)}
-              onPress={() => setSelectedSeries(tab.key)}
-              style={[styles.segmentBtn, active && styles.segmentBtnActive]}
-            >
-              <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
-                {tab.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
-      <View style={styles.progressCard}>
-        <View style={styles.progressHeader}>
-          <Text style={styles.progressLabel}>
-            {selectedSeries === 'all' ? '전체 시리즈' : `태그스타 ${selectedSeries}탄`} 수집 현황
-          </Text>
-          <Text style={styles.progressValue}>
-            {acquiredCount} / {totalCount} ({percent}%)
-          </Text>
         </View>
-        <View style={styles.progressTrack}>
-          <View style={[styles.progressFill, { width: `${percent}%` }]} />
+
+        {/* Segmented Series Tabs */}
+        <View style={styles.segmentContainer}>
+          {TABS.map((tab) => {
+            const active = selectedSeries === tab.key;
+            return (
+              <Pressable
+                key={String(tab.key)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                onPress={() => setSelectedSeries(tab.key)}
+                style={[styles.segmentTab, active && styles.segmentTabActive]}
+              >
+                <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
+                  {tab.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {/* Collection Progress Banner (Gold -> Cyan Gradient) */}
+        <View style={styles.progressCard}>
+          <View style={styles.progressHeader}>
+            <Text style={styles.progressTitle}>
+              {selectedSeries === 'all' ? '전체' : `${selectedSeries}탄`} 6성 수집률
+            </Text>
+            <Text style={styles.progressRatio}>
+              {acquiredCount} / {totalCount} ({percent}%)
+            </Text>
+          </View>
+          <View style={styles.progressTrack}>
+            <LinearGradient
+              colors={[COLORS.secondary, COLORS.primary]}
+              start={{ x: 0, y: 0.5 }}
+              end={{ x: 1, y: 0.5 }}
+              style={[styles.progressFill, { width: `${percent}%` }]}
+            />
+          </View>
         </View>
       </View>
 
+      {/* 3-Column 6-Star Chip Grid */}
       <FlatList
         data={filteredChips}
         keyExtractor={(item) => item.id}
@@ -119,118 +123,96 @@ export default function CollectionScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.bg,
+    backgroundColor: COLORS.surface,
   },
-  header: {
-    paddingHorizontal: 20,
-    paddingTop: 10,
-    paddingBottom: 10,
+  headerBlock: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 8,
+    gap: 12,
+  },
+  topRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  title: {
-    fontSize: 22,
+  headline: {
+    fontSize: 24,
     fontWeight: '800',
-    color: COLORS.text,
+    letterSpacing: -0.25,
+    color: COLORS.onSurface,
   },
-  subtitle: {
-    fontSize: 12,
-    color: COLORS.textSecondary,
-    marginTop: 2,
-  },
-  lockBtn: {
+  segmentContainer: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: COLORS.surface,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-    borderRadius: 18,
-  },
-  lockBtnActive: {
-    backgroundColor: COLORS.purple,
-    borderColor: COLORS.purple,
-  },
-  lockText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: COLORS.textSecondary,
-  },
-  segmentRow: {
-    flexDirection: 'row',
-    marginHorizontal: 20,
-    backgroundColor: COLORS.surface,
-    borderRadius: 12,
+    gap: 4,
     padding: 4,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.surfaceContainer,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    marginBottom: 12,
+    borderColor: COLORS.outlineVariant,
   },
-  segmentBtn: {
+  segmentTab: {
     flex: 1,
     paddingVertical: 8,
-    borderRadius: 9,
+    borderRadius: RADIUS.sm,
     alignItems: 'center',
   },
-  segmentBtnActive: {
-    backgroundColor: COLORS.cyan,
+  segmentTabActive: {
+    backgroundColor: COLORS.primary,
   },
   segmentText: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '700',
-    color: COLORS.textSecondary,
+    color: COLORS.onSurfaceVariant,
   },
   segmentTextActive: {
-    color: '#0B0E17',
-    fontWeight: '800',
+    color: COLORS.onPrimary,
   },
   progressCard: {
-    marginHorizontal: 20,
-    marginBottom: 12,
-    padding: 14,
-    backgroundColor: COLORS.surface,
-    borderRadius: 14,
+    borderRadius: RADIUS.lg,
+    backgroundColor: COLORS.surfaceContainer,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: COLORS.outlineVariant,
+    padding: 12,
+    gap: 8,
   },
   progressHeader: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 8,
   },
-  progressLabel: {
-    color: COLORS.textSecondary,
-    fontSize: 13,
+  progressTitle: {
+    fontSize: 16,
     fontWeight: '700',
+    color: COLORS.onSurface,
   },
-  progressValue: {
-    color: COLORS.gold,
-    fontSize: 13,
-    fontWeight: '800',
+  progressRatio: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: COLORS.secondary,
+    fontVariant: ['tabular-nums'],
   },
   progressTrack: {
-    height: 8,
-    backgroundColor: '#0D111C',
-    borderRadius: 4,
+    width: '100%',
+    height: 10,
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.surfaceContainerHigh,
     overflow: 'hidden',
   },
   progressFill: {
     height: '100%',
-    backgroundColor: COLORS.gold,
-    borderRadius: 4,
+    borderRadius: RADIUS.full,
   },
   gridContent: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 10,
+    paddingTop: 4,
     paddingBottom: 24,
   },
   gridRow: {
-    marginBottom: 10,
+    marginBottom: 12,
   },
   cellWrapper: {
     width: '33.333%',
-    paddingHorizontal: 4,
+    paddingHorizontal: 6,
   },
 });

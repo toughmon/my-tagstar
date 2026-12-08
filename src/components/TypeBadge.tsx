@@ -1,11 +1,11 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { COLORS, PokemonType, TYPE_META } from '@/constants/theme';
+import { PokemonType, RADIUS, TYPE_META } from '@/constants/theme';
 
 interface TypeBadgeProps {
   type: PokemonType;
   suffix?: string;
-  size?: 'sm' | 'md';
+  size?: 'xs' | 'sm' | 'md' | 'lg';
 }
 
 export function TypeBadge({ type, suffix, size = 'sm' }: TypeBadgeProps) {
@@ -15,10 +15,20 @@ export function TypeBadge({ type, suffix, size = 'sm' }: TypeBadgeProps) {
       style={[
         styles.badge,
         { backgroundColor: meta.color },
+        size === 'xs' && styles.badgeXs,
         size === 'md' && styles.badgeMd,
+        size === 'lg' && styles.badgeLg,
       ]}
     >
-      <Text style={[styles.text, size === 'md' && styles.textMd]}>
+      <Text
+        style={[
+          styles.text,
+          { color: meta.textColor },
+          size === 'xs' && styles.textXs,
+          size === 'md' && styles.textMd,
+          size === 'lg' && styles.textLg,
+        ]}
+      >
         {meta.label}
         {suffix ? ` ${suffix}` : ''}
       </Text>
@@ -28,22 +38,40 @@ export function TypeBadge({ type, suffix, size = 'sm' }: TypeBadgeProps) {
 
 const styles = StyleSheet.create({
   badge: {
-    paddingHorizontal: 7,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: RADIUS.sm,
+  },
+  badgeXs: {
+    paddingHorizontal: 5,
     paddingVertical: 2,
-    borderRadius: 6,
+    borderRadius: 4,
   },
   badgeMd: {
-    paddingHorizontal: 10,
+    paddingHorizontal: 9,
     paddingVertical: 4,
-    borderRadius: 8,
+    borderRadius: RADIUS.sm,
+  },
+  badgeLg: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: RADIUS.sm,
   },
   text: {
-    color: COLORS.white,
     fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.2,
+  },
+  textXs: {
+    fontSize: 10,
     fontWeight: '700',
   },
   textMd: {
-    fontSize: 13,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  textLg: {
+    fontSize: 14,
     fontWeight: '800',
   },
 });

@@ -8,16 +8,25 @@ export interface SixStarChip {
   series: ChipSeries;
   code: string;
   nameKo: string;
-  pokemonTypes: PokemonType[]; // 포켓몬 본체 방어 속성
+  pokemonTypes: PokemonType[]; // 본체 방어 속성
   moveNameKo: string;
   moveType: PokemonType;       // 칩 공격 기술 속성 (상성 판정 기준)
   gimmick?: string;
-  /**
-   * 추후 실제 6성 태그 이미지 파일을 assets/chips/ 폴더에 넣은 뒤
-   * imageSource: require('../../assets/chips/s2-snorlax.png') 형태로 연결하면 즉시 반영됩니다.
-   */
   imageSource?: ImageSourcePropType;
 }
+
+export const STITCH_IMAGES = {
+  supportMimikyu: require('../../assets/stitch/support_mimikyu.jpg'),
+  koraidon: require('../../assets/stitch/chip_koraidon.jpg'),
+  miraidon: require('../../assets/stitch/chip_miraidon.jpg'),
+  snorlax: require('../../assets/stitch/chip_snorlax.jpg'),
+  lucario: require('../../assets/stitch/chip_lucario.jpg'),
+  hooh: require('../../assets/stitch/chip_hooh.jpg'),
+  lugia: require('../../assets/stitch/chip_lugia.jpg'),
+  kyogre: require('../../assets/stitch/chip_kyogre.jpg'),
+  gengar: require('../../assets/stitch/chip_gengar.jpg'),
+  keldeo: require('../../assets/stitch/chip_keldeo.jpg'),
+} as const;
 
 export const SIX_STAR_CHIPS: SixStarChip[] = [
   // ===== 1탄 =====
@@ -116,57 +125,83 @@ export const SIX_STAR_CHIPS: SixStarChip[] = [
     gimmick: '메가진화',
   },
 
-  // ===== 2탄 =====
+  // ===== 2탄 (Stitch 아트웍 매핑 포함) =====
+  {
+    id: 's2-koraidon',
+    series: 2,
+    code: '2-001',
+    nameKo: '코라이돈',
+    pokemonTypes: ['fighting', 'dragon'],
+    moveNameKo: '엑셀브레이크',
+    moveType: 'fighting',
+    imageSource: STITCH_IMAGES.koraidon,
+  },
+  {
+    id: 's2-miraidon',
+    series: 2,
+    code: '2-002',
+    nameKo: '미라이돈',
+    pokemonTypes: ['electric', 'dragon'],
+    moveNameKo: '라이트닝드라이브',
+    moveType: 'electric',
+    imageSource: STITCH_IMAGES.miraidon,
+  },
+  {
+    id: 's2-snorlax',
+    series: 2,
+    code: '2-003',
+    nameKo: '잠만보',
+    pokemonTypes: ['normal'],
+    moveNameKo: '기가임팩트',
+    moveType: 'normal',
+    gimmick: '다이맥스',
+    imageSource: STITCH_IMAGES.snorlax,
+  },
+  {
+    id: 's2-lucario',
+    series: 2,
+    code: '2-004',
+    nameKo: '루카리오',
+    pokemonTypes: ['fighting', 'steel'],
+    moveNameKo: '파동탄',
+    moveType: 'fighting',
+    gimmick: '다이맥스',
+    imageSource: STITCH_IMAGES.lucario,
+  },
   {
     id: 's2-kyogre',
     series: 2,
-    code: '2-001',
+    code: '2-005',
     nameKo: '가이오가',
     pokemonTypes: ['water'],
     moveNameKo: '근원의파동',
     moveType: 'water',
+    imageSource: STITCH_IMAGES.kyogre,
   },
   {
     id: 's2-groudon',
     series: 2,
-    code: '2-002',
+    code: '2-006',
     nameKo: '그란돈',
     pokemonTypes: ['ground'],
     moveNameKo: '단애의칼',
     moveType: 'ground',
   },
   {
-    id: 's2-koraidon',
+    id: 's2-gengar',
     series: 2,
-    code: '2-003',
-    nameKo: '코라이돈',
-    pokemonTypes: ['fighting', 'dragon'],
-    moveNameKo: '엑셀브레이크',
-    moveType: 'fighting',
-  },
-  {
-    id: 's2-miraidon',
-    series: 2,
-    code: '2-004',
-    nameKo: '미라이돈',
-    pokemonTypes: ['electric', 'dragon'],
-    moveNameKo: '일렉트릭드라이브',
-    moveType: 'electric',
-  },
-  {
-    id: 's2-snorlax',
-    series: 2,
-    code: '2-005',
-    nameKo: '잠만보',
-    pokemonTypes: ['normal'],
-    moveNameKo: '기가임팩트',
-    moveType: 'normal',
+    code: '2-007',
+    nameKo: '팬텀',
+    pokemonTypes: ['ghost', 'poison'],
+    moveNameKo: '섀도볼',
+    moveType: 'ghost',
     gimmick: '다이맥스',
+    imageSource: STITCH_IMAGES.gengar,
   },
   {
     id: 's2-pikachu',
     series: 2,
-    code: '2-006',
+    code: '2-008',
     nameKo: '피카츄',
     pokemonTypes: ['electric'],
     moveNameKo: '10만볼트',
@@ -176,7 +211,7 @@ export const SIX_STAR_CHIPS: SixStarChip[] = [
   {
     id: 's2-rayquaza',
     series: 2,
-    code: '2-007',
+    code: '2-009',
     nameKo: '레쿠쟈',
     pokemonTypes: ['dragon', 'flying'],
     moveNameKo: '화룡점정',
@@ -186,32 +221,12 @@ export const SIX_STAR_CHIPS: SixStarChip[] = [
   {
     id: 's2-garchomp',
     series: 2,
-    code: '2-008',
+    code: '2-010',
     nameKo: '한카리아스',
     pokemonTypes: ['dragon', 'ground'],
     moveNameKo: '지진',
     moveType: 'ground',
     gimmick: '메가진화',
-  },
-  {
-    id: 's2-venusaur',
-    series: 2,
-    code: '2-009',
-    nameKo: '이상해꽃',
-    pokemonTypes: ['grass', 'poison'],
-    moveNameKo: '하드플랜트',
-    moveType: 'grass',
-    gimmick: '메가진화',
-  },
-  {
-    id: 's2-gengar',
-    series: 2,
-    code: '2-010',
-    nameKo: '팬텀',
-    pokemonTypes: ['ghost', 'poison'],
-    moveNameKo: '섀도볼',
-    moveType: 'ghost',
-    gimmick: '다이맥스',
   },
 
   // ===== 3탄 =====
@@ -223,6 +238,7 @@ export const SIX_STAR_CHIPS: SixStarChip[] = [
     pokemonTypes: ['psychic', 'flying'],
     moveNameKo: '에어로블라스트',
     moveType: 'flying',
+    imageSource: STITCH_IMAGES.lugia,
   },
   {
     id: 's3-hooh',
@@ -232,6 +248,7 @@ export const SIX_STAR_CHIPS: SixStarChip[] = [
     pokemonTypes: ['fire', 'flying'],
     moveNameKo: '성스러운불꽃',
     moveType: 'fire',
+    imageSource: STITCH_IMAGES.hooh,
   },
   {
     id: 's3-keldeo',
@@ -242,21 +259,12 @@ export const SIX_STAR_CHIPS: SixStarChip[] = [
     moveNameKo: '신비의칼',
     moveType: 'fighting',
     gimmick: '다이맥스',
-  },
-  {
-    id: 's3-lucario',
-    series: 3,
-    code: '3-004',
-    nameKo: '루카리오',
-    pokemonTypes: ['fighting', 'steel'],
-    moveNameKo: '파동탄',
-    moveType: 'fighting',
-    gimmick: '다이맥스',
+    imageSource: STITCH_IMAGES.keldeo,
   },
   {
     id: 's3-tyranitar',
     series: 3,
-    code: '3-005',
+    code: '3-004',
     nameKo: '마기라스',
     pokemonTypes: ['rock', 'dark'],
     moveNameKo: '스톤에지',
@@ -265,7 +273,7 @@ export const SIX_STAR_CHIPS: SixStarChip[] = [
   {
     id: 's3-darkrai',
     series: 3,
-    code: '3-006',
+    code: '3-005',
     nameKo: '다크라이',
     pokemonTypes: ['dark'],
     moveNameKo: '악의파동',
@@ -274,7 +282,7 @@ export const SIX_STAR_CHIPS: SixStarChip[] = [
   {
     id: 's3-kyurem',
     series: 3,
-    code: '3-007',
+    code: '3-006',
     nameKo: '큐레무',
     pokemonTypes: ['dragon', 'ice'],
     moveNameKo: '얼다세계',
@@ -283,7 +291,7 @@ export const SIX_STAR_CHIPS: SixStarChip[] = [
   {
     id: 's3-mewtwo',
     series: 3,
-    code: '3-008',
+    code: '3-007',
     nameKo: '뮤츠',
     pokemonTypes: ['psychic'],
     moveNameKo: '사이코브레이크',
@@ -292,7 +300,7 @@ export const SIX_STAR_CHIPS: SixStarChip[] = [
   {
     id: 's3-dialga',
     series: 3,
-    code: '3-009',
+    code: '3-008',
     nameKo: '디아루가',
     pokemonTypes: ['steel', 'dragon'],
     moveNameKo: '시간의포효',
@@ -301,10 +309,20 @@ export const SIX_STAR_CHIPS: SixStarChip[] = [
   {
     id: 's3-palkia',
     series: 3,
-    code: '3-010',
+    code: '3-009',
     nameKo: '펄기아',
     pokemonTypes: ['water', 'dragon'],
     moveNameKo: '공간절단',
     moveType: 'dragon',
+  },
+  {
+    id: 's3-venusaur',
+    series: 3,
+    code: '3-010',
+    nameKo: '이상해꽃',
+    pokemonTypes: ['grass', 'poison'],
+    moveNameKo: '하드플랜트',
+    moveType: 'grass',
+    gimmick: '메가진화',
   },
 ];

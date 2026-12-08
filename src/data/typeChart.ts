@@ -1,4 +1,4 @@
-import { PokemonType } from '@/constants/theme';
+import { PokemonType, TYPE_META } from '@/constants/theme';
 
 const ALL_TYPES: PokemonType[] = [
   'normal', 'fire', 'water', 'grass', 'electric', 'ice',
@@ -6,7 +6,6 @@ const ALL_TYPES: PokemonType[] = [
   'rock', 'ghost', 'dragon', 'dark', 'steel', 'fairy',
 ];
 
-// 공격 타입(key) -> 방어 타입별 배율 (기본 1배 생략)
 const EFFECTIVENESS: Record<PokemonType, Partial<Record<PokemonType, number>>> = {
   normal: { rock: 0.5, ghost: 0, steel: 0.5 },
   fire: { fire: 0.5, water: 0.5, grass: 2, ice: 2, bug: 2, rock: 0.5, dragon: 0.5, steel: 2 },
@@ -40,4 +39,32 @@ export function getWeaknessList(defenderTypes: PokemonType[]): { type: PokemonTy
     .map((type) => ({ type, multiplier: getAttackMultiplier(type, defenderTypes) }))
     .filter((item) => item.multiplier > 1)
     .sort((a, b) => b.multiplier - a.multiplier);
+}
+
+export function getTacticalNote(defenderTypes: PokemonType[]): string {
+  const immunities = ALL_TYPES.filter((t) => getAttackMultiplier(t, defenderTypes) === 0);
+  if (immunities.length > 0) {
+    const names = immunities.map((t) => TYPE_META[t].label).join('/');
+    return `주의: ${names} 기술 무효 (0x)`;
+  }
+
+  const quadWeak = ALL_TYPES.filter((t) => getAttackMultiplier(t, defenderTypes) >= 4);
+  if (quadWeak.length > 0) {
+    const names = quadWeak.map((t) => TYPE_META[t].label).join('/');
+    return `${names} 기술 4.0x 이중약점`;
+  }
+
+  const resists = ALL_TYPES.filter((t) => {
+    const m = getAttackMultiplier(t, defenderTypes);
+    return m > 0 && m < 1;
+  });
+  if (resists.length > 0) {
+    const names = resists
+      .slice(0, 2)
+      .map((t) => TYPE_META[t].label)
+      .join('/');
+    return `${names} 등 기술 반감 주의`;
+  }
+
+  return '약점 속성 기술로 집중 공략하세요';
 }

@@ -1,22 +1,23 @@
 import React, { useMemo, useState } from 'react';
 import {
   FlatList,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
-import { COLORS } from '@/constants/theme';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { COLORS, RADIUS, TYPE_META } from '@/constants/theme';
 import { SIX_STAR_CHIPS, SixStarChip } from '@/data/chips';
-import { getAttackMultiplier, getWeaknessList } from '@/data/typeChart';
+import { getAttackMultiplier, getTacticalNote, getWeaknessList } from '@/data/typeChart';
 import { matchesKoreanSearch } from '@/utils/hangul';
 import { useTagStar } from '@/store/TagStarContext';
 import { TypeBadge } from '@/components/TypeBadge';
+import { StitchSwitch } from '@/components/StitchSwitch';
 
 interface CounterRecommendation {
   chip: SixStarChip;
@@ -25,15 +26,31 @@ interface CounterRecommendation {
   isOwned: boolean;
 }
 
+// Stitch 디자인 상단에 고정 배치되는 주요 보스 퀵 선택 순서 + 나머지 6성 보스
+const PRIORITY_BOSS_IDS = [
+  's2-snorlax',
+  's3-hooh',
+  's3-lugia',
+  's2-kyogre',
+  's2-koraidon',
+];
+
+const QUICK_BOSS_LIST: SixStarChip[] = [
+  ...PRIORITY_BOSS_IDS.map((id) => SIX_STAR_CHIPS.find((c) => c.id === id)).filter(
+    (c): c is SixStarChip => Boolean(c)
+  ),
+  ...SIX_STAR_CHIPS.filter((c) => !PRIORITY_BOSS_IDS.includes(c.id)),
+];
+
 export default function MatchupSearchScreen() {
   const { acquiredIds } = useTagStar();
   const [query, setQuery] = useState('잠만보');
+  const [searchFocused, setSearchFocused] = useState(false);
   const [ownedOnly, setOwnedOnly] = useState(false);
 
-  // 검색어(초성 포함)와 일치하는 후보 보스 포켓몬 목록
   const matchedTargets = useMemo(() => {
-    if (!query.trim()) return SIX_STAR_CHIPS;
-    return SIX_STAR_CHIPS.filter((chip) => matchesKoreanSearch(chip.nameKo, query));
+    if (!query.trim()) return QUICK_BOSS_LIST;
+    return QUICK_BOSS_LIST.filter((chip) => matchesKoreanSearch(chip.nameKo, query));
   }, [query]);
 
   const selectedBoss = matchedTargets[0] ?? null;
@@ -43,13 +60,21 @@ export default function MatchupSearchScreen() {
     [selectedBoss]
   );
 
-  // 선택한 상대 포켓몬에게 유리한(2배 이상 약점 공격) 6성 칩 추천 리스트
+  const primaryWeakness = weaknesses[0] ?? null;
+  const tacticalNote = useMemo(
+    () => (selectedBoss ? getTacticalNote(selectedBoss.pokemonTypes) : ''),
+    [selectedBoss]
+  );
+
   const counterChips = useMemo<CounterRecommendation[]>(() => {
     if (!selectedBoss) return [];
 
     return SIX_STAR_CHIPS.map((chip) => {
       const attackMultiplier = getAttackMultiplier(chip.moveType, selectedBoss.pokemonTypes);
-      const enemyAttackMultiplier = getAttackMultiplier(selectedBoss.moveType, chip.pokemonTypes);
+      const enemyAttackMultiplier = getAttackMultiplier(
+        selectedBoss.moveType,
+        chip.pokemonTypes
+      );
       return {
         chip,
         attackMultiplier,
@@ -60,7 +85,6 @@ export default function MatchupSearchScreen() {
       .filter((item) => item.attackMultiplier > 1)
       .filter((item) => (ownedOnly ? item.isOwned : true))
       .sort((a, b) => {
-        // 1순위: 보유중인 칩 우선 -> 2순위: 공격 배율 높은 순(4x > 2x) -> 3순위: 방어 상성 유리한 순
         if (a.isOwned !== b.isOwned) return a.isOwned ? -1 : 1;
         if (b.attackMultiplier !== a.attackMultiplier) {
           return b.attackMultiplier - a.attackMultiplier;
@@ -69,39 +93,54 @@ export default function MatchupSearchScreen() {
       });
   }, [selectedBoss, acquiredIds, ownedOnly]);
 
+  const primaryWeaknessColor = primaryWeakness
+    ? TYPE_META[primaryWeakness.type].color
+    : COLORS.outlineVariant;
+
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <View style={styles.header}>
-        <Text style={styles.title}>6성 상성 공략 검색</Text>
-        <Text style={styles.subtitle}>
-          상대 포켓몬 이름이나 초성(예: ㅈㅁㅂ)을 검색하면 유리한 6성 칩을 추천합니다
-        </Text>
-      </View>
+      {/* Top Header + Search Bar + Quick Boss Chips */}
+      <View style={styles.headerBlock}>
+        <View style={styles.titleRow}>
+          <Text style={styles.headline}>상성 공략 검색</Text>
+          <Text style={styles.choseongTag}>초성 검색 지원</Text>
+        </View>
 
-      <View style={styles.searchBar}>
-        <Ionicons name="search" size={18} color={COLORS.cyan} />
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder="포켓몬 검색 (예: 잠만보, ㅈㅁㅂ, 칠색조)"
-          placeholderTextColor={COLORS.textMuted}
-          style={styles.searchInput}
-        />
-        {query.length > 0 && (
-          <Pressable onPress={() => setQuery('')} hitSlop={8}>
-            <Ionicons name="close-circle" size={18} color={COLORS.textMuted} />
-          </Pressable>
-        )}
-      </View>
+        <View
+          style={[
+            styles.searchBar,
+            searchFocused && { borderColor: COLORS.primary },
+          ]}
+        >
+          <Ionicons name="search" size={19} color={COLORS.primary} />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            onFocus={() => setSearchFocused(true)}
+            onBlur={() => setSearchFocused(false)}
+            placeholder="포켓몬 이름 또는 초성 (예: ㅈㅁㅂ)"
+            placeholderTextColor={COLORS.onSurfaceVariant}
+            style={styles.searchInput}
+          />
+          {query.length > 0 && (
+            <Pressable
+              accessibilityLabel="검색어 지우기"
+              onPress={() => setQuery('')}
+              style={styles.clearBtn}
+              hitSlop={8}
+            >
+              <Ionicons name="close" size={14} color={COLORS.onSurfaceVariant} />
+            </Pressable>
+          )}
+        </View>
 
-      {/* 빠른 보스 선택 태그 */}
-      <View style={styles.quickSelectContainer}>
+        {/* Quick Boss Selector Chips */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.quickSelectContent}
+          contentContainerStyle={styles.quickScrollContent}
         >
-          {SIX_STAR_CHIPS.map((boss) => {
+          {QUICK_BOSS_LIST.map((boss) => {
             const active = selectedBoss?.id === boss.id;
             return (
               <Pressable
@@ -120,7 +159,7 @@ export default function MatchupSearchScreen() {
 
       {!selectedBoss ? (
         <View style={styles.emptyBox}>
-          <Ionicons name="help-circle-outline" size={40} color={COLORS.textMuted} />
+          <Ionicons name="search-outline" size={38} color={COLORS.onSurfaceVariant} />
           <Text style={styles.emptyText}>일치하는 6성 포켓몬이 없습니다.</Text>
         </View>
       ) : (
@@ -129,104 +168,151 @@ export default function MatchupSearchScreen() {
           keyExtractor={(item) => item.chip.id}
           contentContainerStyle={styles.listContent}
           ListHeaderComponent={
-            <View>
-              {/* 상대 보스 약점 요약 카드 */}
-              <View style={styles.bossCard}>
-                <View style={styles.bossHeaderRow}>
-                  <View style={styles.bossTitleGroup}>
-                    <Text style={styles.bossSeriesBadge}>{selectedBoss.series}탄 6성</Text>
-                    <Text style={styles.bossName}>{selectedBoss.nameKo}</Text>
+            <View style={styles.listHeaderGroup}>
+              {/* Target Boss Summary Card */}
+              <View style={styles.bossSummaryCard}>
+                <View style={styles.bossTopRow}>
+                  <View style={styles.bossThumbBox}>
+                    {selectedBoss.imageSource ? (
+                      <Image
+                        source={selectedBoss.imageSource}
+                        style={styles.bossThumbImg}
+                        resizeMode="cover"
+                      />
+                    ) : (
+                      <View style={styles.bossThumbFallback}>
+                        <MaterialCommunityIcons
+                          name="pokeball"
+                          size={24}
+                          color={TYPE_META[selectedBoss.pokemonTypes[0]].color}
+                        />
+                        <Text style={styles.fallbackCode}>{selectedBoss.code}</Text>
+                      </View>
+                    )}
                   </View>
-                  <View style={styles.typeGroup}>
-                    {selectedBoss.pokemonTypes.map((t) => (
-                      <TypeBadge key={t} type={t} size="md" />
-                    ))}
+
+                  <View style={styles.bossMetaCol}>
+                    <View style={styles.bossNameRow}>
+                      <Text style={styles.bossName}>{selectedBoss.nameKo}</Text>
+                      <Text style={styles.bossSeriesText}>{selectedBoss.series}탄 6성</Text>
+                    </View>
+                    <View style={styles.defenseRow}>
+                      <Text style={styles.defenseLabel}>본체 방어:</Text>
+                      <View style={styles.defenseBadges}>
+                        {selectedBoss.pokemonTypes.map((t) => (
+                          <TypeBadge key={t} type={t} size="md" />
+                        ))}
+                      </View>
+                    </View>
                   </View>
                 </View>
 
-                <View style={styles.weaknessBox}>
-                  <Text style={styles.weaknessLabel}>공략 약점 속성 (유리한 기술)</Text>
-                  <View style={styles.weaknessBadges}>
-                    {weaknesses.map((w) => (
-                      <TypeBadge
-                        key={w.type}
-                        type={w.type}
-                        suffix={`${w.multiplier}x`}
-                        size="md"
-                      />
-                    ))}
+                {/* Weakness Callout Box */}
+                <View
+                  style={[
+                    styles.weaknessCallout,
+                    { borderColor: primaryWeaknessColor },
+                  ]}
+                >
+                  <View style={styles.weaknessTextCol}>
+                    <Text style={styles.weaknessHeading}>약점 공격 기술</Text>
+                    <Text style={styles.weaknessNote}>{tacticalNote}</Text>
                   </View>
+                  {primaryWeakness && (
+                    <TypeBadge
+                      type={primaryWeakness.type}
+                      suffix={`${primaryWeakness.multiplier}.0x`}
+                      size="lg"
+                    />
+                  )}
                 </View>
               </View>
 
-              {/* 추천 리스트 필터 헤더 */}
+              {/* Filter Row */}
               <View style={styles.filterRow}>
-                <Text style={styles.sectionTitle}>
+                <Text style={styles.counterSectionTitle}>
                   유리한 6성 추천 칩 ({counterChips.length})
                 </Text>
-                <View style={styles.switchGroup}>
-                  <Text style={styles.switchLabel}>내 보유 칩만</Text>
-                  <Switch
-                    value={ownedOnly}
-                    onValueChange={setOwnedOnly}
-                    trackColor={{ false: '#2A3352', true: COLORS.cyan }}
-                    thumbColor={COLORS.white}
-                  />
-                </View>
+                <StitchSwitch
+                  label="내 보유 칩만 보기"
+                  labelColor={COLORS.secondary}
+                  value={ownedOnly}
+                  onValueChange={setOwnedOnly}
+                  activeVariant="primary"
+                />
               </View>
             </View>
           }
           ListEmptyComponent={
-            <View style={styles.emptyRecommend}>
+            <View style={styles.emptyRecommendCard}>
               <Text style={styles.emptyText}>
                 {ownedOnly
-                  ? '도감에 체크(ON)된 보유 칩 중 약점 칩이 없습니다.\n"내 보유 칩만" 필터를 끄거나 도감에서 보유 칩을 체크해 보세요!'
-                  : '해당 약점을 찌르는 6성 칩이 없습니다.'}
+                  ? '도감에 체크된 내 보유 칩 중 유리한 칩이 없습니다.\n[6성 도감] 탭에서 보유 칩을 켜거나 스위치를 해제해 보세요.'
+                  : '해당 포켓몬의 약점을 찌르는 6성 칩이 없습니다.'}
               </Text>
             </View>
           }
-          renderItem={({ item }) => (
-            <View style={[styles.counterCard, item.isOwned && styles.counterCardOwned]}>
-              <View style={styles.miniChipThumb}>
-                <Text style={styles.miniSeries}>{item.chip.series}탄</Text>
-                <Text style={styles.miniStars}>★6</Text>
-                <Text style={styles.miniCode}>{item.chip.code}</Text>
-              </View>
-
-              <View style={styles.counterBody}>
-                <View style={styles.counterTitleRow}>
-                  <Text style={styles.counterName}>{item.chip.nameKo}</Text>
-                  {item.isOwned && (
-                    <View style={styles.ownedBadge}>
-                      <Ionicons name="star" size={10} color="#0B0E17" />
-                      <Text style={styles.ownedBadgeText}>보유중</Text>
-                    </View>
-                  )}
-                  {item.enemyAttackMultiplier < 1 && (
-                    <View style={styles.defenseBadge}>
-                      <Text style={styles.defenseBadgeText}>방어 유리</Text>
+          renderItem={({ item }) => {
+            const moveMeta = TYPE_META[item.chip.moveType];
+            return (
+              <View style={styles.counterItemCard}>
+                {/* 48x64 Chip Thumbnail */}
+                <View
+                  style={[
+                    styles.counterThumbBox,
+                    item.isOwned && styles.counterThumbOwned,
+                  ]}
+                >
+                  {item.chip.imageSource ? (
+                    <Image
+                      source={item.chip.imageSource}
+                      style={styles.counterThumbImg}
+                      resizeMode="cover"
+                    />
+                  ) : (
+                    <View style={styles.bossThumbFallback}>
+                      <MaterialCommunityIcons
+                        name="pokeball"
+                        size={18}
+                        color={moveMeta.color}
+                      />
+                      <Text style={styles.fallbackCode}>{item.chip.code}</Text>
                     </View>
                   )}
                 </View>
 
-                <View style={styles.moveRow}>
-                  <Text style={styles.moveLabel}>공격 기술:</Text>
-                  <Text style={styles.moveName}>{item.chip.moveNameKo}</Text>
-                  <TypeBadge type={item.chip.moveType} />
+                {/* Info Body */}
+                <View style={styles.counterInfoCol}>
+                  <View style={styles.counterTitleRow}>
+                    <Text style={styles.counterName}>{item.chip.nameKo}</Text>
+                    <View style={styles.seriesMiniBadge}>
+                      <Text style={styles.seriesMiniText}>{item.chip.series}탄</Text>
+                    </View>
+                    {item.isOwned && (
+                      <View style={styles.ownedGoldPill}>
+                        <Text style={styles.ownedGoldText}>★ 보유중</Text>
+                      </View>
+                    )}
+                  </View>
+                  <Text numberOfLines={1} style={styles.moveDescText}>
+                    기술: {item.chip.moveNameKo} [{moveMeta.label}]
+                  </Text>
+                </View>
+
+                {/* Effectiveness Multiplier Badge */}
+                <View
+                  style={[
+                    styles.multBadge,
+                    { backgroundColor: moveMeta.color },
+                  ]}
+                >
+                  <Text style={[styles.multBadgeText, { color: moveMeta.textColor }]}>
+                    {item.attackMultiplier}.0x 유리
+                  </Text>
                 </View>
               </View>
-
-              <View
-                style={[
-                  styles.multiplierBox,
-                  item.attackMultiplier >= 4 && styles.multiplierBoxQuad,
-                ]}
-              >
-                <Text style={styles.multiplierText}>{item.attackMultiplier}.0x</Text>
-                <Text style={styles.multiplierSub}>효과 굉장함</Text>
-              </View>
-            </View>
-          )}
+            );
+          }}
         />
       )}
     </SafeAreaView>
@@ -236,192 +322,223 @@ export default function MatchupSearchScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.bg,
-  },
-  header: {
-    paddingHorizontal: 20,
-    paddingTop: 10,
-    paddingBottom: 10,
-  },
-  title: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: COLORS.text,
-  },
-  subtitle: {
-    fontSize: 12,
-    color: COLORS.textSecondary,
-    marginTop: 2,
-  },
-  searchBar: {
-    marginHorizontal: 20,
     backgroundColor: COLORS.surface,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderColor: COLORS.border,
-    paddingHorizontal: 14,
-    height: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
   },
-  searchInput: {
-    flex: 1,
-    color: COLORS.text,
-    fontSize: 15,
-    fontWeight: '600',
+  headerBlock: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 8,
+    gap: 12,
   },
-  quickSelectContainer: {
-    marginTop: 10,
-    marginBottom: 8,
-  },
-  quickSelectContent: {
-    paddingHorizontal: 20,
-    gap: 8,
-  },
-  quickChip: {
-    backgroundColor: COLORS.surface,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-  },
-  quickChipActive: {
-    backgroundColor: COLORS.cyan,
-    borderColor: COLORS.cyan,
-  },
-  quickChipText: {
-    color: COLORS.textSecondary,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  quickChipTextActive: {
-    color: '#0B0E17',
-    fontWeight: '800',
-  },
-  listContent: {
-    paddingHorizontal: 20,
-    paddingBottom: 28,
-  },
-  bossCard: {
-    backgroundColor: COLORS.surface,
-    borderRadius: 16,
-    borderWidth: 1.5,
-    borderColor: COLORS.border,
-    padding: 16,
-    marginTop: 4,
-    marginBottom: 14,
-  },
-  bossHeaderRow: {
+  titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  headline: {
+    fontSize: 24,
+    fontWeight: '800',
+    letterSpacing: -0.25,
+    color: COLORS.onSurface,
+  },
+  choseongTag: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.primary,
+  },
+  searchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    height: 44,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.surfaceContainer,
+    borderWidth: 1,
+    borderColor: COLORS.outlineVariant,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '500',
+    color: COLORS.onSurface,
+  },
+  clearBtn: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: COLORS.surfaceContainerHigh,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quickScrollContent: {
+    gap: 8,
+    paddingBottom: 2,
+  },
+  quickChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.surfaceContainer,
+    borderWidth: 1,
+    borderColor: COLORS.outlineVariant,
+  },
+  quickChipActive: {
+    backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
+  },
+  quickChipText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.onSurfaceVariant,
+  },
+  quickChipTextActive: {
+    color: COLORS.onPrimary,
+  },
+  listContent: {
+    paddingHorizontal: 16,
+    paddingTop: 4,
+    paddingBottom: 24,
+  },
+  listHeaderGroup: {
+    gap: 16,
     marginBottom: 12,
   },
-  bossTitleGroup: {
+  bossSummaryCard: {
+    borderRadius: RADIUS.lg,
+    backgroundColor: COLORS.surfaceContainer,
+    borderWidth: 1,
+    borderColor: COLORS.outlineVariant,
+    padding: 16,
+    gap: 12,
+  },
+  bossTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  bossThumbBox: {
+    width: 64,
+    height: 80,
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.surfaceContainerHigh,
+    borderWidth: 1,
+    borderColor: COLORS.outlineVariant,
+    overflow: 'hidden',
+  },
+  bossThumbImg: {
+    width: '100%',
+    height: '100%',
+  },
+  bossThumbFallback: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  fallbackCode: {
+    fontSize: 9,
+    fontWeight: '700',
+    color: COLORS.onSurfaceVariant,
+  },
+  bossMetaCol: {
+    flex: 1,
+    gap: 8,
+  },
+  bossNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  bossName: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: COLORS.onSurface,
+  },
+  bossSeriesText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.onSurfaceVariant,
+  },
+  defenseRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
-  bossSeriesBadge: {
-    backgroundColor: COLORS.surfaceElevated,
-    color: COLORS.cyan,
-    fontSize: 11,
-    fontWeight: '800',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  bossName: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: COLORS.text,
-  },
-  typeGroup: {
-    flexDirection: 'row',
-    gap: 6,
-  },
-  weaknessBox: {
-    backgroundColor: '#0E1320',
-    borderRadius: 12,
-    padding: 12,
-  },
-  weaknessLabel: {
+  defenseLabel: {
     fontSize: 12,
     fontWeight: '700',
-    color: COLORS.gold,
-    marginBottom: 8,
+    color: COLORS.onSurfaceVariant,
   },
-  weaknessBadges: {
+  defenseBadges: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: 6,
+  },
+  weaknessCallout: {
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.surfaceContainerHigh,
+    borderWidth: 1,
+    padding: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  weaknessTextCol: {
+    flex: 1,
+    gap: 3,
+  },
+  weaknessHeading: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.onSurfaceVariant,
+  },
+  weaknessNote: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.onSurfaceVariant,
   },
   filterRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 10,
   },
-  sectionTitle: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: COLORS.text,
-  },
-  switchGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  switchLabel: {
-    color: COLORS.textSecondary,
-    fontSize: 12,
+  counterSectionTitle: {
+    fontSize: 16,
     fontWeight: '700',
+    color: COLORS.onSurface,
   },
-  counterCard: {
+  counterItemCard: {
+    borderRadius: RADIUS.lg,
+    backgroundColor: COLORS.surfaceContainer,
+    borderWidth: 1,
+    borderColor: COLORS.outlineVariant,
+    padding: 12,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.surface,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    padding: 12,
-    marginBottom: 10,
     gap: 12,
+    marginBottom: 12,
   },
-  counterCardOwned: {
-    borderColor: COLORS.gold,
-    backgroundColor: '#192038',
-  },
-  miniChipThumb: {
+  counterThumbBox: {
     width: 48,
-    height: 68,
-    borderRadius: 9,
-    backgroundColor: '#0D111C',
+    height: 64,
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.surfaceContainerHigh,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 2,
+    borderColor: COLORS.outlineVariant,
+    overflow: 'hidden',
   },
-  miniSeries: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: COLORS.cyan,
+  counterThumbOwned: {
+    borderColor: COLORS.secondary,
+    borderWidth: 1.5,
   },
-  miniStars: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: COLORS.gold,
+  counterThumbImg: {
+    width: '100%',
+    height: '100%',
   },
-  miniCode: {
-    fontSize: 9,
-    color: COLORS.textMuted,
-  },
-  counterBody: {
+  counterInfoCol: {
     flex: 1,
-    gap: 6,
+    gap: 5,
   },
   counterTitleRow: {
     flexDirection: 'row',
@@ -431,73 +548,45 @@ const styles = StyleSheet.create({
   },
   counterName: {
     fontSize: 16,
-    fontWeight: '800',
-    color: COLORS.text,
+    fontWeight: '700',
+    color: COLORS.onSurface,
   },
-  ownedBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    backgroundColor: COLORS.gold,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  ownedBadgeText: {
-    color: '#0B0E17',
-    fontSize: 10,
-    fontWeight: '800',
-  },
-  defenseBadge: {
-    backgroundColor: 'rgba(34,197,94,0.18)',
-    borderWidth: 1,
-    borderColor: COLORS.success,
+  seriesMiniBadge: {
     paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: 6,
+    paddingVertical: 2,
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.surfaceContainerHigh,
   },
-  defenseBadgeText: {
-    color: COLORS.success,
-    fontSize: 10,
+  seriesMiniText: {
+    fontSize: 11,
     fontWeight: '700',
+    color: COLORS.onSurfaceVariant,
   },
-  moveRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
+  ownedGoldPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.secondary,
   },
-  moveLabel: {
-    fontSize: 12,
-    color: COLORS.textMuted,
+  ownedGoldText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.onSecondary,
   },
-  moveName: {
+  moveDescText: {
     fontSize: 13,
+    fontWeight: '500',
+    color: COLORS.onSurfaceVariant,
+  },
+  multBadge: {
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: RADIUS.sm,
+  },
+  multBadgeText: {
+    fontSize: 12,
     fontWeight: '700',
-    color: COLORS.textSecondary,
-  },
-  multiplierBox: {
-    backgroundColor: 'rgba(225,29,72,0.18)',
-    borderWidth: 1,
-    borderColor: '#FB7185',
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    alignItems: 'center',
-  },
-  multiplierBoxQuad: {
-    backgroundColor: 'rgba(255,215,0,0.2)',
-    borderColor: COLORS.gold,
-  },
-  multiplierText: {
-    color: COLORS.white,
-    fontSize: 15,
-    fontWeight: '900',
-  },
-  multiplierSub: {
-    color: COLORS.textSecondary,
-    fontSize: 9,
-    fontWeight: '700',
-    marginTop: 1,
+    fontVariant: ['tabular-nums'],
   },
   emptyBox: {
     flex: 1,
@@ -506,14 +595,16 @@ const styles = StyleSheet.create({
     gap: 10,
     padding: 24,
   },
-  emptyRecommend: {
-    backgroundColor: COLORS.surface,
-    borderRadius: 14,
-    padding: 24,
+  emptyRecommendCard: {
+    borderRadius: RADIUS.lg,
+    backgroundColor: COLORS.surfaceContainer,
+    borderWidth: 1,
+    borderColor: COLORS.outlineVariant,
+    padding: 22,
     alignItems: 'center',
   },
   emptyText: {
-    color: COLORS.textSecondary,
+    color: COLORS.onSurfaceVariant,
     fontSize: 13,
     textAlign: 'center',
     lineHeight: 20,

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Tabs } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { COLORS } from '@/constants/theme';
 
 export default function TabsLayout() {
@@ -8,19 +8,20 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: COLORS.cyan,
-        tabBarInactiveTintColor: COLORS.textMuted,
+        tabBarActiveTintColor: COLORS.primary,
+        tabBarInactiveTintColor: COLORS.onSurfaceVariant,
         tabBarStyle: {
-          backgroundColor: COLORS.surface,
-          borderTopColor: COLORS.border,
+          backgroundColor: COLORS.surfaceContainer,
+          borderTopColor: COLORS.outlineVariant,
           borderTopWidth: 1,
-          height: 62,
+          height: 64,
           paddingBottom: 8,
-          paddingTop: 6,
+          paddingTop: 8,
         },
         tabBarLabelStyle: {
           fontSize: 12,
           fontWeight: '700',
+          letterSpacing: 0.1,
         },
       }}
     >
@@ -29,10 +30,10 @@ export default function TabsLayout() {
         options={{
           title: '서포트 스캔',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons
-              name="qr-code-outline"
+            <MaterialCommunityIcons
+              name="qrcode-scan"
               size={size}
-              color={typeof color === 'string' ? color : COLORS.textMuted}
+              color={typeof color === 'string' ? color : COLORS.onSurfaceVariant}
             />
           ),
         }}
@@ -41,11 +42,11 @@ export default function TabsLayout() {
         name="collection"
         options={{
           title: '6성 도감',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons
-              name="star-outline"
+          tabBarIcon: ({ color, focused, size }) => (
+            <MaterialCommunityIcons
+              name={focused ? 'cards' : 'cards-outline'}
               size={size}
-              color={typeof color === 'string' ? color : COLORS.textMuted}
+              color={typeof color === 'string' ? color : COLORS.onSurfaceVariant}
             />
           ),
         }}
@@ -55,10 +56,10 @@ export default function TabsLayout() {
         options={{
           title: '상성 검색',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons
-              name="flash-outline"
+            <MaterialCommunityIcons
+              name="sword-cross"
               size={size}
-              color={typeof color === 'string' ? color : COLORS.textMuted}
+              color={typeof color === 'string' ? color : COLORS.onSurfaceVariant}
             />
           ),
         }}
