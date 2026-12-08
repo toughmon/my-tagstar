@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useLocalSearchParams } from 'expo-router';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { COLORS, RADIUS, TYPE_META } from '@/constants/theme';
 import { SIX_STAR_CHIPS, SixStarChip } from '@/data/chips';
@@ -44,7 +45,13 @@ const QUICK_BOSS_LIST: SixStarChip[] = [
 
 export default function MatchupSearchScreen() {
   const { acquiredIds } = useTagStar();
-  const [query, setQuery] = useState('잠만보');
+  const { boss: bossParam } = useLocalSearchParams<{ boss?: string }>();
+  const [query, setQuery] = useState(bossParam || '잠만보');
+  const [lastBossParam, setLastBossParam] = useState(bossParam);
+  if (bossParam && bossParam !== lastBossParam) {
+    setLastBossParam(bossParam);
+    setQuery(bossParam);
+  }
   const [searchFocused, setSearchFocused] = useState(false);
   const [ownedOnly, setOwnedOnly] = useState(false);
 

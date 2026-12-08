@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { FlatList, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { COLORS, RADIUS } from '@/constants/theme';
@@ -19,9 +20,27 @@ const TABS: { key: SeriesFilter; label: string }[] = [
   { key: 3, label: '3탄' },
 ];
 
+function parseSeriesParam(raw?: string): SeriesFilter | null {
+  if (raw === 'all') return 'all';
+  if (raw === '1') return 1;
+  if (raw === '2') return 2;
+  if (raw === '3') return 3;
+  return null;
+}
+
 export default function CollectionScreen() {
   const { acquiredIds, toggleAcquired } = useTagStar();
-  const [selectedSeries, setSelectedSeries] = useState<SeriesFilter>(2);
+  const { series: seriesParam } = useLocalSearchParams<{ series?: string }>();
+
+  const parsedSeries = parseSeriesParam(seriesParam);
+  const [selectedSeries, setSelectedSeries] = useState<SeriesFilter>(parsedSeries ?? 2);
+  const [lastSeriesParam, setLastSeriesParam] = useState(seriesParam);
+  if (seriesParam !== lastSeriesParam) {
+    setLastSeriesParam(seriesParam);
+    if (parsedSeries !== null) {
+      setSelectedSeries(parsedSeries);
+    }
+  }
   const [editLocked, setEditLocked] = useState(false);
   const [detailChip, setDetailChip] = useState<SixStarChip | null>(null);
 

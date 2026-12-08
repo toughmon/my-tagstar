@@ -1,24 +1,25 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useMemo } from 'react';
 import {
-  Alert,
   Image,
   ImageSourcePropType,
-  Modal,
-  Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { router } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import * as ImagePicker from 'expo-image-picker';
-import * as Brightness from 'expo-brightness';
-import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { COLORS, RADIUS } from '@/constants/theme';
-import { SUPPORT_PRESET_IMAGES } from '@/data/chips';
+import { ChipSeries, SIX_STAR_CHIPS, SUPPORT_PRESET_IMAGES } from '@/data/chips';
+import { getWeaknessList } from '@/data/typeChart';
 import { PresetSupportArtKey, SupportCard, useTagStar } from '@/store/TagStarContext';
+import { TypeBadge } from '@/components/TypeBadge';
+
+const BRAND_LOGO = require('../../../assets/brand/tagstar_logo.png');
+const HERO_LEGENDARIES = require('../../../assets/brand/hero_legendaries.png');
 
 const PRESET_ART_MAP: Record<PresetSupportArtKey, ImageSourcePropType> = {
   duraludon: SUPPORT_PRESET_IMAGES.duraludon,
@@ -29,435 +30,316 @@ const PRESET_ART_MAP: Record<PresetSupportArtKey, ImageSourcePropType> = {
   lucario: SUPPORT_PRESET_IMAGES.lucario,
 };
 
-function getCardImageSource(card: SupportCard): ImageSourcePropType {
-  if (card.imageUri) {
-    return { uri: card.imageUri };
-  }
+const FEATURED_BOSS_IDS = [
+  's2-005', // 잠만보
+  's3-002', // 칠색조
+  's3-001', // 루기아
+  's2-003', // 코라이돈
+  's2-001', // 가이오가
+  's1-001', // 뮤츠
+  's1-007', // 미라이돈
+  's2-008', // 레시라무
+];
+
+const FEATURED_BOSSES = FEATURED_BOSS_IDS.map((id) =>
+  SIX_STAR_CHIPS.find((c) => c.id === id)
+).filter((c): c is (typeof SIX_STAR_CHIPS)[number] => Boolean(c));
+
+function getSupportThumb(card: SupportCard): ImageSourcePropType {
+  if (card.imageUri) return { uri: card.imageUri };
   return PRESET_ART_MAP[card.presetArtKey ?? 'duraludon'];
 }
 
-export default function SupportScanScreen() {
-  const { supportCards, addSupportCard, removeSupportCard } = useTagStar();
+export default function HomeScreen() {
+  const { acquiredIds, supportCards } = useTagStar();
 
-  const [activeIndex, setActiveIndex] = useState(0);
-  const [locked, setLocked] = useState(false);
-  const [brightnessBoost, setBrightnessBoost] = useState(true);
-  const [fullscreenOpen, setFullscreenOpen] = useState(false);
+  const stats = useMemo(() => {
+    const total = SIX_STAR_CHIPS.length;
+    const owned = SIX_STAR_CHIPS.filter((c) => acquiredIds.has(c.id)).length;
+    const pct = total > 0 ? Math.round((owned / total) * 100) : 0;
 
-  const [addModalOpen, setAddModalOpen] = useState(false);
-  const [cardTitle, setCardTitle] = useState('');
-  const [pickedUri, setPickedUri] = useState<string | null>(null);
+    const bySeries: { series: ChipSeries; owned: number; total: number }[] = (
+      [1, 2, 3] as ChipSeries[]
+    ).map((series) => {
+      const list = SIX_STAR_CHIPS.filter((c) => c.series === series);
+      const cnt = list.filter((c) => acquiredIds.has(c.id)).length;
+      return { series, owned: cnt, total: list.length };
+    });
 
-  const prevBrightnessRef = useRef<number | null>(null);
-
-  const syncHardwareBrightness = useCallback(async (enable: boolean) => {
-    if (Platform.OS === 'web') return;
-    try {
-      const available = await Brightness.isAvailableAsync();
-      if (!available) return;
-
-      if (enable) {
-        if (prevBrightnessRef.current === null) {
-          prevBrightnessRef.current = await Brightness.getBrightnessAsync();
-        }
-        await Brightness.setBrightnessAsync(1);
-        await activateKeepAwakeAsync('scanner');
-      } else {
-        if (prevBrightnessRef.current !== null) {
-          await Brightness.setBrightnessAsync(prevBrightnessRef.current);
-          prevBrightnessRef.current = null;
-        }
-        await deactivateKeepAwake('scanner');
-      }
-    } catch (err) {
-      console.warn('밝기 제어 실패:', err);
-    }
-  }, []);
-
-  useEffect(() => {
-    syncHardwareBrightness(brightnessBoost);
-  }, [brightnessBoost, syncHardwareBrightness]);
-
-  useEffect(() => {
-    return () => {
-      syncHardwareBrightness(false);
-    };
-  }, [syncHardwareBrightness]);
-
-  const safeIndex =
-    supportCards.length > 0 ? Math.min(activeIndex, supportCards.length - 1) : 0;
-  const currentCard = supportCards[safeIndex] ?? null;
-
-  const goPrev = () => {
-    if (locked || supportCards.length <= 1) return;
-    setActiveIndex((prev) => (prev - 1 + supportCards.length) % supportCards.length);
-  };
-
-  const goNext = () => {
-    if (locked || supportCards.length <= 1) return;
-    setActiveIndex((prev) => (prev + 1) % supportCards.length);
-  };
-
-  const pickImage = async (fromCamera: boolean) => {
-    try {
-      if (fromCamera) {
-        const perm = await ImagePicker.requestCameraPermissionsAsync();
-        if (!perm.granted) {
-          Alert.alert('권한 필요', '카메라 접근 권한을 허용해 주세요.');
-          return;
-        }
-      } else {
-        const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-        if (!perm.granted) {
-          Alert.alert('권한 필요', '사진 보관함 접근 권한을 허용해 주세요.');
-          return;
-        }
-      }
-
-      const result = fromCamera
-        ? await ImagePicker.launchCameraAsync({
-            allowsEditing: true,
-            quality: 0.9,
-          })
-        : await ImagePicker.launchImageLibraryAsync({
-            mediaTypes: ['images'],
-            allowsEditing: true,
-            quality: 0.9,
-          });
-
-      if (!result.canceled && result.assets[0]) {
-        setPickedUri(result.assets[0].uri);
-      }
-    } catch (err) {
-      console.warn('이미지 선택 실패:', err);
-      Alert.alert('오류', '이미지를 불러오지 못했습니다.');
-    }
-  };
-
-  const handleSaveCard = async () => {
-    if (!pickedUri) {
-      Alert.alert('이미지 선택', '서포트카드 이미지를 먼저 선택해 주세요.');
-      return;
-    }
-    await addSupportCard(cardTitle || '내 서포트 티켓', pickedUri);
-    setCardTitle('');
-    setPickedUri(null);
-    setAddModalOpen(false);
-    setActiveIndex(0);
-  };
-
-  const confirmDelete = (card: SupportCard) => {
-    if (locked) return;
-    Alert.alert('카드 삭제', `'${card.title}' 카드를 목록에서 삭제할까요?`, [
-      { text: '취소', style: 'cancel' },
-      {
-        text: '삭제',
-        style: 'destructive',
-        onPress: async () => {
-          await removeSupportCard(card.id);
-          setActiveIndex(0);
-        },
-      },
-    ]);
-  };
-
-  const openFullscreen = () => {
-    if (!currentCard) return;
-    setBrightnessBoost(true);
-    setFullscreenOpen(true);
-  };
+    return { total, owned, pct, bySeries };
+  }, [acquiredIds]);
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      {/* Top Header */}
-      <View style={styles.header}>
-        <View style={styles.headerTopRow}>
-          <Text style={styles.headline}>서포트 스캔</Text>
-          <Pressable
-            onPress={() => setAddModalOpen(true)}
-            style={({ pressed }) => [styles.addPillBtn, pressed && styles.pressed]}
-          >
-            <Ionicons name="add" size={16} color={COLORS.primary} />
-            <Text style={styles.addPillText}>카드 등록</Text>
-          </Pressable>
-        </View>
-
-        {/* Brightness Boost Status Pill + OFFLINE READY */}
-        <View style={styles.statusRow}>
-          <Pressable
-            onPress={() => setBrightnessBoost((v) => !v)}
-            style={[
-              styles.boostPill,
-              !brightnessBoost && styles.boostPillOff,
-            ]}
-          >
-            <Ionicons
-              name="sunny"
-              size={13}
-              color={brightnessBoost ? COLORS.secondary : COLORS.onSurfaceVariant}
-            />
-            <Text
-              style={[
-                styles.boostPillText,
-                !brightnessBoost && styles.boostPillTextOff,
-              ]}
-            >
-              {brightnessBoost ? '밝기 100% 자동 부스트 ON' : '밝기 부스트 OFF (터치해 켜기)'}
-            </Text>
-          </Pressable>
-          <Text style={styles.offlineMono}>OFFLINE READY</Text>
-        </View>
-      </View>
-
-      {/* Main QR Scanner Pass Carousel */}
-      <View style={styles.main}>
-        {!currentCard ? (
-          <View style={styles.emptyCard}>
-            <MaterialCommunityIcons name="qrcode-plus" size={44} color={COLORS.primary} />
-            <Text style={styles.emptyTitle}>등록된 서포트카드가 없습니다</Text>
-            <Text style={styles.emptyDesc}>
-              우측 상단의 [+ 카드 등록]을 눌러 실물 서포트 티켓이나 QR 이미지를 추가해 주세요.
-            </Text>
-            <Pressable
-              onPress={() => setAddModalOpen(true)}
-              style={styles.primaryActionBtn}
-            >
-              <Text style={styles.primaryActionText}>서포트카드 등록하기</Text>
-            </Pressable>
-          </View>
-        ) : (
-          <>
-            <View style={styles.carouselRow}>
-              <Pressable
-                accessibilityLabel="이전 서포트 카드"
-                disabled={locked || supportCards.length <= 1}
-                onPress={goPrev}
-                style={[
-                  styles.chevronBtn,
-                  (locked || supportCards.length <= 1) && styles.chevronDisabled,
-                ]}
-              >
-                <Ionicons name="chevron-back" size={20} color={COLORS.onSurfaceVariant} />
-              </Pressable>
-
-              {/* Pure-white >=16px quiet-zone frame */}
-              <View style={styles.whiteCardFrame}>
-                <View style={styles.whiteCardHeader}>
-                  <Text style={styles.whiteCardTag}>SUPPORT TICKET</Text>
-                  <View style={styles.whiteCardRightGroup}>
-                    <Text style={styles.whiteCardCode}>{currentCard.code}</Text>
-                    {!locked && (
-                      <Pressable
-                        accessibilityLabel="카드 삭제"
-                        onPress={() => confirmDelete(currentCard)}
-                        hitSlop={8}
-                      >
-                        <Ionicons name="trash-outline" size={15} color={COLORS.outline} />
-                      </Pressable>
-                    )}
-                  </View>
-                </View>
-
-                <Pressable
-                  onPress={openFullscreen}
-                  style={styles.ticketImageWrapper}
-                >
-                  <Image
-                    source={getCardImageSource(currentCard)}
-                    style={styles.ticketImage}
-                    resizeMode="contain"
-                  />
-                </Pressable>
-
-                <Text style={styles.whiteCardFooter}>
-                  멀티 스캐너 중앙에 QR을 맞춰 대주세요
-                </Text>
-              </View>
-
-              <Pressable
-                accessibilityLabel="다음 서포트 카드"
-                disabled={locked || supportCards.length <= 1}
-                onPress={goNext}
-                style={[
-                  styles.chevronBtn,
-                  (locked || supportCards.length <= 1) && styles.chevronDisabled,
-                ]}
-              >
-                <Ionicons name="chevron-forward" size={20} color={COLORS.onSurfaceVariant} />
-              </Pressable>
-            </View>
-
-            {/* Card Title & Pagination Indicator */}
-            <View style={styles.paginationBlock}>
-              <Text style={styles.cardTitleText} numberOfLines={1}>
-                {currentCard.title}
-              </Text>
-              {currentCard.subtitle ? (
-                <Text style={styles.cardSubtitleText} numberOfLines={1}>
-                  {currentCard.subtitle}
-                </Text>
-              ) : null}
-              <View style={styles.dotsAndCounterRow}>
-                <View style={styles.dotsRow}>
-                  {supportCards.map((card, i) => (
-                    <Pressable
-                      key={card.id}
-                      onPress={() => !locked && setActiveIndex(i)}
-                      hitSlop={6}
-                      style={i === safeIndex ? styles.dotActive : styles.dotInactive}
-                    />
-                  ))}
-                </View>
-                <View style={styles.counterBadge}>
-                  <Text style={styles.counterText}>
-                    {safeIndex + 1} / {supportCards.length}
-                  </Text>
-                </View>
-              </View>
-            </View>
-
-            {/* Bottom 2-Column Action Controls */}
-            <View style={styles.bottomActionsGrid}>
-              <Pressable
-                onPress={() => setLocked((v) => !v)}
-                style={({ pressed }) => [
-                  styles.secondaryActionBtn,
-                  locked && styles.secondaryActionBtnLocked,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Ionicons
-                  name={locked ? 'lock-closed' : 'lock-open-outline'}
-                  size={17}
-                  color={locked ? COLORS.onSecondary : COLORS.onSurface}
-                />
-                <Text
-                  style={[
-                    styles.secondaryActionText,
-                    locked && styles.secondaryActionTextLocked,
-                  ]}
-                >
-                  {locked ? '잠금 해제' : '화면 잠금'}
-                </Text>
-              </Pressable>
-
-              <Pressable
-                onPress={openFullscreen}
-                style={({ pressed }) => [
-                  styles.primaryActionBtn,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <MaterialCommunityIcons
-                  name="fullscreen"
-                  size={19}
-                  color={COLORS.onPrimary}
-                />
-                <Text style={styles.primaryActionText}>전체화면 태그</Text>
-              </Pressable>
-            </View>
-          </>
-        )}
-      </View>
-
-      {/* Add Support Card Modal */}
-      <Modal
-        visible={addModalOpen}
-        animationType="slide"
-        transparent
-        onRequestClose={() => setAddModalOpen(false)}
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
       >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalSheet}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>서포트카드 등록</Text>
-              <Pressable onPress={() => setAddModalOpen(false)} hitSlop={8}>
-                <Ionicons name="close" size={24} color={COLORS.onSurfaceVariant} />
-              </Pressable>
-            </View>
+        {/* ===== ARCADE HERO BANNER WITH OFFICIAL TAGSTAR LOGO ===== */}
+        <View style={styles.heroOuter}>
+          <LinearGradient
+            colors={['#1E1148', '#101D3D', '#0C1222']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.heroCard}
+          >
+            {/* Ambient Arcade Neon Orbs */}
+            <View style={styles.glowOrbLeft} />
+            <View style={styles.glowOrbRight} />
 
-            <Text style={styles.inputLabel}>카드 이름</Text>
-            <TextInput
-              value={cardTitle}
-              onChangeText={setCardTitle}
-              placeholder="예: 따라큐 서포트 티켓"
-              placeholderTextColor={COLORS.onSurfaceVariant}
-              style={styles.textInput}
-            />
-
-            <View style={styles.pickerGrid}>
-              <Pressable
-                onPress={() => pickImage(false)}
-                style={styles.pickerBtn}
-              >
-                <Ionicons name="images-outline" size={18} color={COLORS.primary} />
-                <Text style={styles.pickerBtnText}>갤러리 선택</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => pickImage(true)}
-                style={styles.pickerBtn}
-              >
-                <Ionicons name="camera-outline" size={18} color={COLORS.secondary} />
-                <Text style={styles.pickerBtnText}>카메라 촬영</Text>
-              </Pressable>
-            </View>
-
-            {pickedUri && (
-              <View style={styles.previewFrame}>
-                <Image
-                  source={{ uri: pickedUri }}
-                  style={styles.previewImg}
-                  resizeMode="contain"
-                />
+            {/* Top HUD Row */}
+            <View style={styles.hudRow}>
+              <View style={styles.myBadge}>
+                <MaterialCommunityIcons name="star-four-points" size={13} color={COLORS.secondary} />
+                <Text style={styles.myBadgeText}>MY TAGSTAR</Text>
               </View>
-            )}
+              <View style={styles.offlineBadge}>
+                <View style={styles.offlineDot} />
+                <Text style={styles.offlineText}>100% OFFLINE</Text>
+              </View>
+            </View>
 
-            <Pressable onPress={handleSaveCard} style={styles.saveModalBtn}>
-              <Text style={styles.saveModalBtnText}>오프라인 저장하기</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Pure-White Fullscreen Tag Modal (Stitch Design) */}
-      <Modal
-        visible={fullscreenOpen}
-        animationType="fade"
-        onRequestClose={() => setFullscreenOpen(false)}
-      >
-        <SafeAreaView style={styles.fullWhiteModal}>
-          <View style={styles.fullModalHeader}>
-            <Text style={styles.fullModalHeaderTitle}>
-              전체화면 스캔 모드 (밝기 100%)
-            </Text>
-            <Pressable
-              accessibilityLabel="전체화면 닫기"
-              onPress={() => setFullscreenOpen(false)}
-              style={styles.fullModalCloseBtn}
-            >
-              <Ionicons name="close" size={20} color={COLORS.onSurface} />
-            </Pressable>
-          </View>
-
-          <View style={styles.fullModalCenter}>
-            {currentCard && (
+            {/* Center Stage: Legendaries Flank + Official TagStar Logo */}
+            <View style={styles.logoStage}>
               <Image
-                source={getCardImageSource(currentCard)}
-                style={styles.fullTicketImage}
+                source={HERO_LEGENDARIES}
+                style={styles.legendariesBg}
                 resizeMode="contain"
               />
-            )}
-            <Text style={styles.fullModalCardTitle}>{currentCard?.title}</Text>
-            {currentCard?.subtitle ? (
-              <Text style={styles.fullModalSubtitle}>{currentCard.subtitle}</Text>
-            ) : null}
+              <View style={styles.logoGlowBacking} />
+              <Image
+                source={BRAND_LOGO}
+                style={styles.brandLogo}
+                resizeMode="contain"
+              />
+            </View>
+
+            <Text style={styles.heroTagline}>
+              스타더스트 1·2·3탄 오프라인 아케이드 배틀 파트너
+            </Text>
+
+            {/* Primary 1-Tap Scanner CTA */}
+            <Pressable
+              onPress={() => router.push('/scan')}
+              style={({ pressed }) => [styles.heroCtaWrap, pressed && styles.pressed]}
+            >
+              <LinearGradient
+                colors={['#00E5FF', '#00B8D4']}
+                start={{ x: 0, y: 0.5 }}
+                end={{ x: 1, y: 0.5 }}
+                style={styles.heroCta}
+              >
+                <View style={styles.heroCtaLeft}>
+                  <View style={styles.heroCtaIconBox}>
+                    <MaterialCommunityIcons
+                      name="qrcode-scan"
+                      size={20}
+                      color={COLORS.primary}
+                    />
+                  </View>
+                  <View>
+                    <Text style={styles.heroCtaTitle}>서포트카드 바로 태그하기</Text>
+                    <Text style={styles.heroCtaSub}>
+                      한국판 QR 티켓 {supportCards.length}장 · 밝기 100% 자동 부스트
+                    </Text>
+                  </View>
+                </View>
+                <Ionicons name="chevron-forward" size={20} color={COLORS.onPrimary} />
+              </LinearGradient>
+            </Pressable>
+          </LinearGradient>
+        </View>
+
+        {/* ===== 6-STAR COLLECTION MASTERY CARD ===== */}
+        <View style={styles.sectionCard}>
+          <View style={styles.cardTitleRow}>
+            <View style={styles.titleWithIcon}>
+              <MaterialCommunityIcons name="star-circle" size={18} color={COLORS.secondary} />
+              <Text style={styles.sectionTitle}>6성 컬렉션 현황</Text>
+            </View>
+            <Text style={styles.masterRatio}>
+              {stats.owned} / {stats.total} ({stats.pct}%)
+            </Text>
           </View>
 
-          <Text style={styles.fullModalHint}>
-            기기 멀티 스캐너 위에 QR코드를 맞춰 대주세요
-          </Text>
-        </SafeAreaView>
-      </Modal>
+          <View style={styles.masterTrack}>
+            <LinearGradient
+              colors={[COLORS.secondary, COLORS.primary]}
+              start={{ x: 0, y: 0.5 }}
+              end={{ x: 1, y: 0.5 }}
+              style={[styles.masterFill, { width: `${stats.pct}%` }]}
+            />
+          </View>
+
+          <View style={styles.seriesRow}>
+            {stats.bySeries.map((item) => {
+              const sPct = Math.round((item.owned / item.total) * 100);
+              return (
+                <Pressable
+                  key={item.series}
+                  onPress={() =>
+                    router.push({
+                      pathname: '/collection',
+                      params: { series: String(item.series) },
+                    })
+                  }
+                  style={({ pressed }) => [styles.seriesMiniCard, pressed && styles.pressed]}
+                >
+                  <View style={styles.seriesMiniTop}>
+                    <Text style={styles.seriesMiniLabel}>{item.series}탄</Text>
+                    <Text style={styles.seriesMiniCount}>
+                      {item.owned}/{item.total}
+                    </Text>
+                  </View>
+                  <View style={styles.miniBarTrack}>
+                    <View
+                      style={[
+                        styles.miniBarFill,
+                        { width: `${sPct}%` },
+                        sPct === 100 && { backgroundColor: COLORS.secondary },
+                      ]}
+                    />
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+
+        {/* ===== 2-COLUMN BENTO QUICK ACTIONS ===== */}
+        <View style={styles.bentoRow}>
+          <Pressable
+            onPress={() =>
+              router.push({ pathname: '/collection', params: { series: 'all' } })
+            }
+            style={({ pressed }) => [styles.bentoCard, styles.bentoGold, pressed && styles.pressed]}
+          >
+            <View style={[styles.bentoIconOrb, { backgroundColor: COLORS.secondaryContainer }]}>
+              <MaterialCommunityIcons name="cards" size={22} color={COLORS.secondary} />
+            </View>
+            <Text style={styles.bentoTitle}>6성 실물 도감</Text>
+            <Text style={styles.bentoSub}>1·2·3탄 앞·뒷면 30종{'\n'}원탭 ON / OFF 체크</Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => router.push('/matchup')}
+            style={({ pressed }) => [
+              styles.bentoCard,
+              styles.bentoPurple,
+              pressed && styles.pressed,
+            ]}
+          >
+            <View style={[styles.bentoIconOrb, { backgroundColor: COLORS.tertiaryContainer }]}>
+              <MaterialCommunityIcons
+                name="sword-cross"
+                size={22}
+                color={COLORS.onTertiaryContainer}
+              />
+            </View>
+            <Text style={styles.bentoTitle}>보스 상성 공략</Text>
+            <Text style={styles.bentoSub}>초성 검색 (ㅈㅁㅂ){'\n'}내 보유 칩 우선 추천</Text>
+          </Pressable>
+        </View>
+
+        {/* ===== POPULAR 6-STAR BOSS QUICK COUNTER STRIP ===== */}
+        <View style={styles.stripSection}>
+          <View style={styles.stripHeader}>
+            <View>
+              <Text style={styles.stripTitle}>지금 기기에서 만난 보스는?</Text>
+              <Text style={styles.stripSub}>칩을 누르면 유리한 6성 카운터를 바로 보여줍니다</Text>
+            </View>
+            <Pressable onPress={() => router.push('/matchup')} hitSlop={8}>
+              <Text style={styles.moreLink}>전체 검색 →</Text>
+            </Pressable>
+          </View>
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.horizontalList}
+          >
+            {FEATURED_BOSSES.map((boss) => {
+              const topWeakness = getWeaknessList(boss.pokemonTypes)[0];
+              return (
+                <Pressable
+                  key={boss.id}
+                  onPress={() =>
+                    router.push({ pathname: '/matchup', params: { boss: boss.nameKo } })
+                  }
+                  style={({ pressed }) => [styles.bossQuickCard, pressed && styles.pressed]}
+                >
+                  <View style={styles.bossTagBox}>
+                    <Image
+                      source={boss.imageSource}
+                      style={styles.bossTagImg}
+                      resizeMode="contain"
+                    />
+                  </View>
+                  <View style={styles.bossQuickFooter}>
+                    <View style={styles.bossQuickNameRow}>
+                      <Text style={styles.bossQuickName} numberOfLines={1}>
+                        {boss.nameKo}
+                      </Text>
+                      <Text style={styles.bossQuickSeries}>{boss.series}탄</Text>
+                    </View>
+                    {topWeakness && (
+                      <View style={styles.weaknessMiniRow}>
+                        <Text style={styles.weaknessMiniLabel}>약점</Text>
+                        <TypeBadge
+                          type={topWeakness.type}
+                          suffix={`${topWeakness.multiplier}x`}
+                          size="xs"
+                        />
+                      </View>
+                    )}
+                  </View>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+
+        {/* ===== SUPPORT TICKET QUICK SCAN STRIP ===== */}
+        <View style={styles.stripSection}>
+          <View style={styles.stripHeader}>
+            <View>
+              <Text style={styles.stripTitle}>내 서포트 QR 퀵 슬롯</Text>
+              <Text style={styles.stripSub}>터치하면 해당 티켓 스캔 화면으로 바로 이동합니다</Text>
+            </View>
+            <Pressable onPress={() => router.push('/scan')} hitSlop={8}>
+              <Text style={styles.moreLink}>전체 보기 →</Text>
+            </Pressable>
+          </View>
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.horizontalList}
+          >
+            {supportCards.map((card, idx) => (
+              <Pressable
+                key={card.id}
+                onPress={() =>
+                  router.push({ pathname: '/scan', params: { index: String(idx) } })
+                }
+                style={({ pressed }) => [styles.qrQuickCard, pressed && styles.pressed]}
+              >
+                <View style={styles.qrThumbWhiteBox}>
+                  <Image
+                    source={getSupportThumb(card)}
+                    style={styles.qrThumbImg}
+                    resizeMode="contain"
+                  />
+                </View>
+                <Text style={styles.qrQuickCode}>{card.code}</Text>
+                <Text style={styles.qrQuickName} numberOfLines={1}>
+                  {card.title.replace(' 서포트 티켓', '').replace(' 렌탈 QR 티켓', '')}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -467,411 +349,393 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.surface,
   },
-  header: {
+  scrollContent: {
     paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 8,
+    paddingTop: 10,
+    paddingBottom: 28,
+    gap: 16,
+  },
+  heroOuter: {
+    borderRadius: 22,
+    borderWidth: 1.5,
+    borderColor: 'rgba(0, 229, 255, 0.42)',
+    overflow: 'hidden',
+    shadowColor: COLORS.primary,
+    shadowOpacity: 0.22,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 6,
+  },
+  heroCard: {
+    padding: 16,
     gap: 12,
+    position: 'relative',
+    overflow: 'hidden',
   },
-  headerTopRow: {
+  glowOrbLeft: {
+    position: 'absolute',
+    width: 170,
+    height: 170,
+    borderRadius: 85,
+    backgroundColor: 'rgba(255, 109, 0, 0.14)',
+    top: 24,
+    left: -50,
+  },
+  glowOrbRight: {
+    position: 'absolute',
+    width: 180,
+    height: 180,
+    borderRadius: 90,
+    backgroundColor: 'rgba(0, 229, 255, 0.14)',
+    top: 10,
+    right: -50,
+  },
+  hudRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  headline: {
-    fontSize: 24,
-    fontWeight: '800',
-    letterSpacing: -0.25,
-    color: COLORS.onSurface,
-  },
-  addPillBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: RADIUS.full,
-    backgroundColor: COLORS.surfaceContainerHigh,
-    borderWidth: 1,
-    borderColor: COLORS.outlineVariant,
-  },
-  addPillText: {
-    color: COLORS.primary,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  statusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  boostPill: {
+  myBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
     borderRadius: RADIUS.full,
     backgroundColor: COLORS.secondaryContainer,
     borderWidth: 1,
-    borderColor: COLORS.secondary,
+    borderColor: 'rgba(255, 215, 0, 0.55)',
   },
-  boostPillOff: {
-    backgroundColor: COLORS.surfaceContainerHigh,
-    borderColor: COLORS.outlineVariant,
-  },
-  boostPillText: {
-    color: COLORS.onSecondaryContainer,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  boostPillTextOff: {
-    color: COLORS.onSurfaceVariant,
-  },
-  offlineMono: {
-    color: COLORS.onSurfaceVariant,
+  myBadgeText: {
     fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.4,
-    fontVariant: ['tabular-nums'],
+    fontWeight: '800',
+    color: COLORS.onSecondaryContainer,
+    letterSpacing: 0.6,
   },
-  main: {
-    flex: 1,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  carouselRow: {
-    width: '100%',
-    flex: 1,
+  offlineBadge: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  chevronBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: COLORS.surfaceContainerHigh,
-    borderWidth: 1,
-    borderColor: COLORS.outlineVariant,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  chevronDisabled: {
-    opacity: 0.35,
-  },
-  whiteCardFrame: {
-    flex: 1,
-    maxWidth: 310,
-    backgroundColor: COLORS.safeWhite,
-    borderRadius: RADIUS.xl,
-    borderWidth: 2,
-    borderColor: COLORS.primary,
-    padding: 14,
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  whiteCardHeader: {
-    width: '100%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  whiteCardTag: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: COLORS.onSafeWhite,
-    letterSpacing: 0.2,
-  },
-  whiteCardRightGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  whiteCardCode: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: COLORS.onSafeWhite,
-    fontVariant: ['tabular-nums'],
-  },
-  ticketImageWrapper: {
-    width: '100%',
-    aspectRatio: 1,
-    maxHeight: 260,
-    backgroundColor: COLORS.safeWhite,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  ticketImage: {
-    width: '100%',
-    height: '100%',
-  },
-  whiteCardFooter: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: COLORS.outline,
-    textAlign: 'center',
-  },
-  paginationBlock: {
     alignItems: 'center',
     gap: 6,
-    marginVertical: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: RADIUS.full,
+    backgroundColor: 'rgba(0, 230, 118, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(0, 230, 118, 0.4)',
   },
-  cardTitleText: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: COLORS.onSurface,
+  offlineDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: COLORS.success,
   },
-  cardSubtitleText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: COLORS.onSurfaceVariant,
+  offlineText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: COLORS.success,
+    letterSpacing: 0.5,
   },
-  dotsAndCounterRow: {
-    flexDirection: 'row',
+  logoStage: {
+    height: 118,
+    width: '100%',
     alignItems: 'center',
-    gap: 8,
+    justifyContent: 'center',
+    position: 'relative',
     marginTop: 2,
   },
-  dotsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
+  legendariesBg: {
+    position: 'absolute',
+    width: '104%',
+    height: 112,
+    opacity: 0.88,
   },
-  dotActive: {
-    width: 20,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: COLORS.primary,
+  logoGlowBacking: {
+    position: 'absolute',
+    width: 190,
+    height: 58,
+    borderRadius: 30,
+    backgroundColor: 'rgba(11, 14, 23, 0.62)',
   },
-  dotInactive: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: COLORS.outline,
+  brandLogo: {
+    width: 235,
+    height: 86,
   },
-  counterBadge: {
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-    borderRadius: RADIUS.full,
-    backgroundColor: COLORS.surfaceContainerHigh,
-  },
-  counterText: {
+  heroTagline: {
+    textAlign: 'center',
     fontSize: 12,
     fontWeight: '700',
-    color: COLORS.onSurface,
-    fontVariant: ['tabular-nums'],
+    color: COLORS.onPrimaryContainer,
+    letterSpacing: 0.1,
+    marginTop: -2,
   },
-  bottomActionsGrid: {
-    width: '100%',
-    flexDirection: 'row',
-    gap: 12,
-    paddingBottom: 6,
-  },
-  secondaryActionBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 13,
+  heroCtaWrap: {
     borderRadius: RADIUS.md,
-    backgroundColor: COLORS.surfaceContainerHigh,
-    borderWidth: 1,
-    borderColor: COLORS.outlineVariant,
+    overflow: 'hidden',
+    marginTop: 2,
   },
-  secondaryActionBtnLocked: {
-    backgroundColor: COLORS.secondary,
-    borderColor: COLORS.secondary,
-  },
-  secondaryActionText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: COLORS.onSurface,
-  },
-  secondaryActionTextLocked: {
-    color: COLORS.onSecondary,
-  },
-  primaryActionBtn: {
-    flex: 1,
+  heroCta: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 13,
+    justifyContent: 'space-between',
+    paddingVertical: 12,
     paddingHorizontal: 14,
-    borderRadius: RADIUS.md,
-    backgroundColor: COLORS.primary,
   },
-  primaryActionText: {
-    fontSize: 14,
-    fontWeight: '700',
+  heroCtaLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flex: 1,
+  },
+  heroCtaIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: COLORS.onPrimary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroCtaTitle: {
+    fontSize: 15,
+    fontWeight: '800',
     color: COLORS.onPrimary,
   },
-  pressed: {
-    transform: [{ scale: 0.97 }],
+  heroCtaSub: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#00363D',
+    marginTop: 1,
   },
-  emptyCard: {
-    flex: 1,
-    width: '100%',
+  sectionCard: {
     backgroundColor: COLORS.surfaceContainer,
     borderRadius: RADIUS.lg,
     borderWidth: 1,
     borderColor: COLORS.outlineVariant,
-    padding: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 12,
+    padding: 14,
+    gap: 10,
   },
-  emptyTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: COLORS.onSurface,
-  },
-  emptyDesc: {
-    fontSize: 13,
-    color: COLORS.onSurfaceVariant,
-    textAlign: 'center',
-    lineHeight: 20,
-    marginBottom: 8,
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.75)',
-    justifyContent: 'flex-end',
-  },
-  modalSheet: {
-    backgroundColor: COLORS.surfaceContainer,
-    borderTopLeftRadius: RADIUS.xl,
-    borderTopRightRadius: RADIUS.xl,
-    borderTopWidth: 1,
-    borderColor: COLORS.outlineVariant,
-    padding: 20,
-    gap: 12,
-  },
-  modalHeader: {
+  cardTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  modalTitle: {
-    fontSize: 18,
+  titleWithIcon: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  sectionTitle: {
+    fontSize: 15,
     fontWeight: '800',
     color: COLORS.onSurface,
   },
-  inputLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: COLORS.onSurfaceVariant,
+  masterRatio: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: COLORS.secondary,
+    fontVariant: ['tabular-nums'],
   },
-  textInput: {
-    backgroundColor: COLORS.surface,
+  masterTrack: {
+    width: '100%',
+    height: 10,
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.surfaceContainerHigh,
+    overflow: 'hidden',
+  },
+  masterFill: {
+    height: '100%',
+    borderRadius: RADIUS.full,
+  },
+  seriesRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 2,
+  },
+  seriesMiniCard: {
+    flex: 1,
+    backgroundColor: COLORS.surfaceContainerHigh,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
     borderColor: COLORS.outlineVariant,
-    borderRadius: RADIUS.md,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 14,
-    color: COLORS.onSurface,
+    padding: 10,
+    gap: 6,
   },
-  pickerGrid: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  pickerBtn: {
-    flex: 1,
+  seriesMiniTop: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  seriesMiniLabel: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: COLORS.onSurface,
+  },
+  seriesMiniCount: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.primary,
+    fontVariant: ['tabular-nums'],
+  },
+  miniBarTrack: {
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: COLORS.surface,
+    overflow: 'hidden',
+  },
+  miniBarFill: {
+    height: '100%',
+    borderRadius: 3,
+    backgroundColor: COLORS.primary,
+  },
+  bentoRow: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  bentoCard: {
+    flex: 1,
+    backgroundColor: COLORS.surfaceContainer,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    padding: 14,
+    gap: 8,
+  },
+  bentoGold: {
+    borderColor: 'rgba(255, 215, 0, 0.35)',
+  },
+  bentoPurple: {
+    borderColor: 'rgba(124, 77, 255, 0.45)',
+  },
+  bentoIconOrb: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 12,
+  },
+  bentoTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: COLORS.onSurface,
+  },
+  bentoSub: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: COLORS.onSurfaceVariant,
+    lineHeight: 17,
+  },
+  stripSection: {
+    gap: 10,
+  },
+  stripHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+  },
+  stripTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: COLORS.onSurface,
+  },
+  stripSub: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: COLORS.onSurfaceVariant,
+    marginTop: 2,
+  },
+  moreLink: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.primary,
+  },
+  horizontalList: {
+    gap: 10,
+    paddingRight: 4,
+  },
+  bossQuickCard: {
+    width: 146,
+    backgroundColor: COLORS.surfaceContainer,
     borderRadius: RADIUS.md,
-    backgroundColor: COLORS.surfaceContainerHigh,
     borderWidth: 1,
     borderColor: COLORS.outlineVariant,
+    padding: 8,
+    gap: 8,
   },
-  pickerBtnText: {
-    color: COLORS.onSurface,
-    fontSize: 13,
-    fontWeight: '700',
+  bossTagBox: {
+    width: '100%',
+    aspectRatio: 300 / 169,
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.surfaceContainerHigh,
+    padding: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  previewFrame: {
-    height: 170,
-    backgroundColor: COLORS.safeWhite,
-    borderRadius: RADIUS.md,
-    padding: 12,
-  },
-  previewImg: {
+  bossTagImg: {
     width: '100%',
     height: '100%',
   },
-  saveModalBtn: {
-    backgroundColor: COLORS.primary,
-    paddingVertical: 14,
-    borderRadius: RADIUS.md,
-    alignItems: 'center',
-    marginTop: 4,
+  bossQuickFooter: {
+    gap: 5,
   },
-  saveModalBtnText: {
-    color: COLORS.onPrimary,
-    fontSize: 14,
-    fontWeight: '800',
-  },
-  fullWhiteModal: {
-    flex: 1,
-    backgroundColor: COLORS.safeWhite,
-    padding: 24,
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  fullModalHeader: {
-    width: '100%',
+  bossQuickNameRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  fullModalHeaderTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: COLORS.onSafeWhite,
-  },
-  fullModalCloseBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: COLORS.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  fullModalCenter: {
-    flex: 1,
-    width: '100%',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 12,
-  },
-  fullTicketImage: {
-    width: '100%',
-    height: 360,
-  },
-  fullModalCardTitle: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: COLORS.onSafeWhite,
-  },
-  fullModalSubtitle: {
+  bossQuickName: {
     fontSize: 13,
-    fontWeight: '600',
-    color: COLORS.outline,
+    fontWeight: '800',
+    color: COLORS.onSurface,
+    flex: 1,
   },
-  fullModalHint: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: COLORS.outline,
-    textAlign: 'center',
+  bossQuickSeries: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: COLORS.primary,
+  },
+  weaknessMiniRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  weaknessMiniLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: COLORS.onSurfaceVariant,
+  },
+  qrQuickCard: {
+    width: 106,
+    backgroundColor: COLORS.surfaceContainer,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: COLORS.outlineVariant,
+    padding: 8,
+    alignItems: 'center',
+    gap: 5,
+  },
+  qrThumbWhiteBox: {
+    width: '100%',
+    aspectRatio: 1,
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.safeWhite,
+    padding: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  qrThumbImg: {
+    width: '100%',
+    height: '100%',
+  },
+  qrQuickCode: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: COLORS.primary,
+    fontVariant: ['tabular-nums'],
+  },
+  qrQuickName: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.onSurface,
+  },
+  pressed: {
+    transform: [{ scale: 0.97 }],
   },
 });
