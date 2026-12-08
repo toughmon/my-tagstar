@@ -14,8 +14,10 @@ export default function RootLayout() {
           screenOptions={{
             headerShown: false,
             contentStyle: { backgroundColor: COLORS.bg },
+            animation: 'fade',
           }}
         >
+          <Stack.Screen name="index" />
           <Stack.Screen name="(tabs)" />
         </Stack>
       </TagStarProvider>

@@ -19,25 +19,12 @@ export default function TabsLayout() {
           paddingTop: 8,
         },
         tabBarLabelStyle: {
-          fontSize: 11,
+          fontSize: 12,
           fontWeight: '700',
           letterSpacing: 0.1,
         },
       }}
     >
-      <Tabs.Screen
-        name="index"
-        options={{
-          title: '홈',
-          tabBarIcon: ({ color, focused, size }) => (
-            <MaterialCommunityIcons
-              name={focused ? 'home-lightning-bolt' : 'home-lightning-bolt-outline'}
-              size={size}
-              color={typeof color === 'string' ? color : COLORS.onSurfaceVariant}
-            />
-          ),
-        }}
-      />
       <Tabs.Screen
         name="scan"
         options={{
@@ -45,7 +32,7 @@ export default function TabsLayout() {
           tabBarIcon: ({ color, size }) => (
             <MaterialCommunityIcons
               name="qrcode-scan"
-              size={size - 1}
+              size={size}
               color={typeof color === 'string' ? color : COLORS.onSurfaceVariant}
             />
           ),
@@ -71,7 +58,7 @@ export default function TabsLayout() {
           tabBarIcon: ({ color, size }) => (
             <MaterialCommunityIcons
               name="sword-cross"
-              size={size - 1}
+              size={size}
               color={typeof color === 'string' ? color : COLORS.onSurfaceVariant}
             />
           ),
