@@ -19,13 +19,22 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { COLORS, RADIUS } from '@/constants/theme';
 import { SUPPORT_PRESET_IMAGES } from '@/data/chips';
 import { PresetSupportArtKey, SupportCard, useTagStar } from '@/store/TagStarContext';
-import { SampleQrSvg } from '@/components/SampleQrSvg';
 
 const PRESET_ART_MAP: Record<PresetSupportArtKey, ImageSourcePropType> = {
+  duraludon: SUPPORT_PRESET_IMAGES.duraludon,
+  sirfetchd: SUPPORT_PRESET_IMAGES.sirfetchd,
   mimikyu: SUPPORT_PRESET_IMAGES.mimikyu,
-  keldeo: SUPPORT_PRESET_IMAGES.keldeo,
-  miraidon: SUPPORT_PRESET_IMAGES.miraidon,
+  rayquaza: SUPPORT_PRESET_IMAGES.rayquaza,
+  blastoise: SUPPORT_PRESET_IMAGES.blastoise,
+  lucario: SUPPORT_PRESET_IMAGES.lucario,
 };
+
+function getCardImageSource(card: SupportCard): ImageSourcePropType {
+  if (card.imageUri) {
+    return { uri: card.imageUri };
+  }
+  return PRESET_ART_MAP[card.presetArtKey ?? 'duraludon'];
+}
 
 export default function SupportScanScreen() {
   const { supportCards, addSupportCard, removeSupportCard } = useTagStar();
@@ -249,33 +258,19 @@ export default function SupportScanScreen() {
                   </View>
                 </View>
 
-                {currentCard.imageUri ? (
-                  <View style={styles.userPhotoWrapper}>
-                    <Image
-                      source={{ uri: currentCard.imageUri }}
-                      style={styles.userPhoto}
-                      resizeMode="contain"
-                    />
-                  </View>
-                ) : (
-                  <View style={styles.presetTicketBody}>
-                    <View style={styles.avatarCircle}>
-                      <Image
-                        source={
-                          PRESET_ART_MAP[currentCard.presetArtKey ?? 'mimikyu']
-                        }
-                        style={styles.avatarImg}
-                        resizeMode="cover"
-                      />
-                    </View>
-                    <View style={styles.qrMatrixBox}>
-                      <SampleQrSvg size={136} />
-                    </View>
-                  </View>
-                )}
+                <Pressable
+                  onPress={openFullscreen}
+                  style={styles.ticketImageWrapper}
+                >
+                  <Image
+                    source={getCardImageSource(currentCard)}
+                    style={styles.ticketImage}
+                    resizeMode="contain"
+                  />
+                </Pressable>
 
                 <Text style={styles.whiteCardFooter}>
-                  멀티 스캐너 중앙에 맞춰 대주세요
+                  멀티 스캐너 중앙에 QR을 맞춰 대주세요
                 </Text>
               </View>
 
@@ -297,11 +292,18 @@ export default function SupportScanScreen() {
               <Text style={styles.cardTitleText} numberOfLines={1}>
                 {currentCard.title}
               </Text>
+              {currentCard.subtitle ? (
+                <Text style={styles.cardSubtitleText} numberOfLines={1}>
+                  {currentCard.subtitle}
+                </Text>
+              ) : null}
               <View style={styles.dotsAndCounterRow}>
                 <View style={styles.dotsRow}>
                   {supportCards.map((card, i) => (
-                    <View
+                    <Pressable
                       key={card.id}
+                      onPress={() => !locked && setActiveIndex(i)}
+                      hitSlop={6}
                       style={i === safeIndex ? styles.dotActive : styles.dotInactive}
                     />
                   ))}
@@ -438,20 +440,21 @@ export default function SupportScanScreen() {
           </View>
 
           <View style={styles.fullModalCenter}>
-            {currentCard?.imageUri ? (
+            {currentCard && (
               <Image
-                source={{ uri: currentCard.imageUri }}
-                style={styles.fullUserImage}
+                source={getCardImageSource(currentCard)}
+                style={styles.fullTicketImage}
                 resizeMode="contain"
               />
-            ) : (
-              <SampleQrSvg size={256} />
             )}
             <Text style={styles.fullModalCardTitle}>{currentCard?.title}</Text>
+            {currentCard?.subtitle ? (
+              <Text style={styles.fullModalSubtitle}>{currentCard.subtitle}</Text>
+            ) : null}
           </View>
 
           <Text style={styles.fullModalHint}>
-            기기 스캐너 위에 화면을 뒤집어 대주세요
+            기기 멀티 스캐너 위에 QR코드를 맞춰 대주세요
           </Text>
         </SafeAreaView>
       </Modal>
@@ -562,15 +565,15 @@ const styles = StyleSheet.create({
   },
   whiteCardFrame: {
     flex: 1,
-    maxWidth: 300,
+    maxWidth: 310,
     backgroundColor: COLORS.safeWhite,
     borderRadius: RADIUS.xl,
     borderWidth: 2,
     borderColor: COLORS.primary,
-    padding: 16,
+    padding: 14,
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
+    gap: 10,
   },
   whiteCardHeader: {
     width: '100%',
@@ -595,39 +598,15 @@ const styles = StyleSheet.create({
     color: COLORS.onSafeWhite,
     fontVariant: ['tabular-nums'],
   },
-  presetTicketBody: {
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 4,
-  },
-  avatarCircle: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: '#D4D6E2',
-    backgroundColor: COLORS.safeWhite,
-  },
-  avatarImg: {
+  ticketImageWrapper: {
     width: '100%',
-    height: '100%',
-  },
-  qrMatrixBox: {
-    padding: 8,
-    backgroundColor: COLORS.safeWhite,
-    borderWidth: 1,
-    borderColor: '#C5C7D4',
-    borderRadius: RADIUS.md,
-  },
-  userPhotoWrapper: {
-    width: '100%',
-    height: 230,
+    aspectRatio: 1,
+    maxHeight: 260,
     backgroundColor: COLORS.safeWhite,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  userPhoto: {
+  ticketImage: {
     width: '100%',
     height: '100%',
   },
@@ -639,7 +618,7 @@ const styles = StyleSheet.create({
   },
   paginationBlock: {
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
     marginVertical: 10,
   },
   cardTitleText: {
@@ -647,10 +626,16 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: COLORS.onSurface,
   },
+  cardSubtitleText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.onSurfaceVariant,
+  },
   dotsAndCounterRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    marginTop: 2,
   },
   dotsRow: {
     flexDirection: 'row',
@@ -867,16 +852,21 @@ const styles = StyleSheet.create({
     width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 16,
+    gap: 12,
   },
-  fullUserImage: {
+  fullTicketImage: {
     width: '100%',
-    height: 340,
+    height: 360,
   },
   fullModalCardTitle: {
     fontSize: 20,
     fontWeight: '800',
     color: COLORS.onSafeWhite,
+  },
+  fullModalSubtitle: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: COLORS.outline,
   },
   fullModalHint: {
     fontSize: 14,

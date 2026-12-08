@@ -18,9 +18,12 @@ export interface SixStarChip {
 }
 
 export const SUPPORT_PRESET_IMAGES = {
-  mimikyu: require('../../assets/stitch/support_mimikyu.jpg'),
-  keldeo: require('../../assets/tags/s3_008_front.png'),
-  miraidon: require('../../assets/tags/s1_007_front.png'),
+  duraludon: require('../../assets/support/support_duraludon.jpg'),
+  sirfetchd: require('../../assets/support/support_sirfetchd.jpg'),
+  mimikyu: require('../../assets/support/support_mimikyu.jpg'),
+  rayquaza: require('../../assets/support/support_rayquaza.jpg'),
+  blastoise: require('../../assets/support/support_blastoise.jpg'),
+  lucario: require('../../assets/support/support_lucario.jpg'),
 } as const;
 
 /**

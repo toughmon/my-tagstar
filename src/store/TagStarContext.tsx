@@ -3,15 +3,22 @@ import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Directory, File, Paths } from 'expo-file-system';
 
-export type PresetSupportArtKey = 'mimikyu' | 'keldeo' | 'miraidon';
+export type PresetSupportArtKey =
+  | 'duraludon'
+  | 'sirfetchd'
+  | 'mimikyu'
+  | 'rayquaza'
+  | 'blastoise'
+  | 'lucario';
 
 export interface SupportCard {
   id: string;
   code: string;
   title: string;
+  subtitle?: string;
   /** 사용자가 카메라/갤러리로 직접 등록한 카드 이미지 URI */
   imageUri?: string;
-  /** 기본 샘플 서포트 티켓용 내장 아트웍 키 */
+  /** 공식 내장 서포트 티켓 이미지 키 */
   presetArtKey?: PresetSupportArtKey;
   createdAt: number;
 }
@@ -27,30 +34,58 @@ interface TagStarContextValue {
 
 const STORAGE_KEYS = {
   ACQUIRED_CHIPS: '@my_tagstar/acquired_chips_v1',
-  SUPPORT_CARDS: '@my_tagstar/support_cards_v1',
+  SUPPORT_CARDS_LEGACY: '@my_tagstar/support_cards_v3',
+  SUPPORT_CARDS: '@my_tagstar/support_cards_v4',
 } as const;
 
 const DEFAULT_PRESET_CARDS: SupportCard[] = [
   {
-    id: 'preset_mimikyu',
+    id: 'preset_duraludon',
     code: 'QR-01',
-    title: '따라큐 서포트 티켓',
-    presetArtKey: 'mimikyu',
+    title: '두랄루돈 서포트 티켓',
+    subtitle: '강철 · 러스터캐논 (한국 공식)',
+    presetArtKey: 'duraludon',
     createdAt: 1,
   },
   {
     id: 'preset_sirfetchd',
     code: 'QR-02',
-    title: '창파나이트 서포트',
-    presetArtKey: 'keldeo',
+    title: '창파나이트 서포트 티켓',
+    subtitle: '격투 · 스타어설트 (한국 공식)',
+    presetArtKey: 'sirfetchd',
     createdAt: 2,
   },
   {
-    id: 'preset_duraludon',
+    id: 'preset_mimikyu',
     code: 'QR-03',
-    title: '두랄로돈 서포트',
-    presetArtKey: 'miraidon',
+    title: '따라큐 서포트 티켓',
+    subtitle: '고스트 · 섀도크루 (한국 공식)',
+    presetArtKey: 'mimikyu',
     createdAt: 3,
+  },
+  {
+    id: 'preset_rayquaza',
+    code: 'QR-04',
+    title: '레쿠쟈 서포트 티켓',
+    subtitle: '드래곤 · 용성군 (한국 공식)',
+    presetArtKey: 'rayquaza',
+    createdAt: 4,
+  },
+  {
+    id: 'preset_blastoise',
+    code: 'QR-05',
+    title: '거북왕 서포트 티켓',
+    subtitle: '물 · 하이드로펌프 (한국 공식)',
+    presetArtKey: 'blastoise',
+    createdAt: 5,
+  },
+  {
+    id: 'preset_lucario',
+    code: 'QR-06',
+    title: '루카리오 렌탈 QR 티켓',
+    subtitle: '격투 · Z기술 렌탈 포켓몬 (한국 공식)',
+    presetArtKey: 'lucario',
+    createdAt: 6,
   },
 ];
 
@@ -64,15 +99,26 @@ export function TagStarProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     async function loadLocalData() {
       try {
-        const [rawAcquired, rawCards] = await Promise.all([
+        const [rawAcquired, rawCardsV2, rawCardsLegacy] = await Promise.all([
           AsyncStorage.getItem(STORAGE_KEYS.ACQUIRED_CHIPS),
           AsyncStorage.getItem(STORAGE_KEYS.SUPPORT_CARDS),
+          AsyncStorage.getItem(STORAGE_KEYS.SUPPORT_CARDS_LEGACY),
         ]);
         if (rawAcquired !== null) {
           setAcquiredList(JSON.parse(rawAcquired));
         }
-        if (rawCards !== null) {
-          setSupportCards(JSON.parse(rawCards));
+        if (rawCardsV2 !== null) {
+          setSupportCards(JSON.parse(rawCardsV2));
+        } else if (rawCardsLegacy !== null) {
+          // 기존 사용자가 직접 등록한 카드(card_*)는 유지하면서 공식 5종 티켓으로 업그레이드
+          const legacy: SupportCard[] = JSON.parse(rawCardsLegacy);
+          const customCards = legacy.filter((c) => Boolean(c.imageUri));
+          const merged = [...customCards, ...DEFAULT_PRESET_CARDS].map((c, idx) => ({
+            ...c,
+            code: `QR-${String(idx + 1).padStart(2, '0')}`,
+          }));
+          setSupportCards(merged);
+          await AsyncStorage.setItem(STORAGE_KEYS.SUPPORT_CARDS, JSON.stringify(merged));
         }
       } catch (err) {
         console.warn('로컬 데이터 로드 실패:', err);
@@ -121,6 +167,7 @@ export function TagStarProvider({ children }: { children: React.ReactNode }) {
         id: `card_${Date.now()}`,
         code: `QR-${nextNum}`,
         title: title.trim() || `서포트 티켓 ${nextNum}`,
+        subtitle: '직접 등록한 카드',
         imageUri: savedUri,
         createdAt: Date.now(),
       };
