@@ -72,7 +72,8 @@ export default function CollectionScreen() {
         <View style={styles.topRow}>
           <Text style={styles.headline}>6성 태그스타 도감</Text>
           <StitchSwitch
-            label="오터치 잠금"
+            label="잠금"
+            labelColor={editLocked ? COLORS.secondary : COLORS.onSurfaceVariant}
             value={editLocked}
             onValueChange={setEditLocked}
             activeVariant="secondary"

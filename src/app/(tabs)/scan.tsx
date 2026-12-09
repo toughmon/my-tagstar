@@ -1,14 +1,19 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
+  FlatList,
   Image,
   ImageSourcePropType,
+  LayoutChangeEvent,
   Modal,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
   Platform,
   Pressable,
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -59,7 +64,15 @@ export default function SupportScanScreen() {
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [cardTitle, setCardTitle] = useState('');
   const [pickedUri, setPickedUri] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<SupportCard | null>(null);
 
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const [carouselSize, setCarouselSize] = useState({
+    width: windowWidth,
+    height: Math.max(360, Math.round(windowHeight * 0.54)),
+  });
+  const flatListRef = useRef<FlatList<SupportCard>>(null);
   const prevBrightnessRef = useRef<number | null>(null);
 
   const syncHardwareBrightness = useCallback(async (enable: boolean) => {
@@ -100,14 +113,49 @@ export default function SupportScanScreen() {
     supportCards.length > 0 ? Math.min(activeIndex, supportCards.length - 1) : 0;
   const currentCard = supportCards[safeIndex] ?? null;
 
+  const scrollToCard = useCallback(
+    (nextIndex: number, animated = true) => {
+      if (supportCards.length === 0) return;
+      const clamped = Math.max(0, Math.min(nextIndex, supportCards.length - 1));
+      setActiveIndex(clamped);
+      flatListRef.current?.scrollToIndex({ index: clamped, animated });
+    },
+    [supportCards.length]
+  );
+
+  useEffect(() => {
+    if (Number.isFinite(parsedIndex) && supportCards.length > 0) {
+      const clamped = Math.max(0, Math.min(parsedIndex, supportCards.length - 1));
+      flatListRef.current?.scrollToIndex({ index: clamped, animated: false });
+    }
+  }, [parsedIndex, supportCards.length]);
+
   const goPrev = () => {
     if (locked || supportCards.length <= 1) return;
-    setActiveIndex((prev) => (prev - 1 + supportCards.length) % supportCards.length);
+    const next = (safeIndex - 1 + supportCards.length) % supportCards.length;
+    scrollToCard(next);
   };
 
   const goNext = () => {
     if (locked || supportCards.length <= 1) return;
-    setActiveIndex((prev) => (prev + 1) % supportCards.length);
+    const next = (safeIndex + 1) % supportCards.length;
+    scrollToCard(next);
+  };
+
+  const handleCarouselLayout = (e: LayoutChangeEvent) => {
+    const nextW = Math.round(e.nativeEvent.layout.width);
+    const nextH = Math.round(e.nativeEvent.layout.height);
+    if (nextW > 0 && nextH > 0 && (nextW !== carouselSize.width || nextH !== carouselSize.height)) {
+      setCarouselSize({ width: nextW, height: nextH });
+    }
+  };
+
+  const handleCarouselScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (carouselSize.width <= 0) return;
+    const idx = Math.round(e.nativeEvent.contentOffset.x / carouselSize.width);
+    if (idx >= 0 && idx < supportCards.length && idx !== activeIndex) {
+      setActiveIndex(idx);
+    }
   };
 
   const pickImage = async (fromCamera: boolean) => {
@@ -139,38 +187,44 @@ export default function SupportScanScreen() {
 
       if (!result.canceled && result.assets[0]) {
         setPickedUri(result.assets[0].uri);
+        setFormError(null);
       }
     } catch (err) {
       console.warn('이미지 선택 실패:', err);
-      Alert.alert('오류', '이미지를 불러오지 못했습니다.');
+      setFormError('이미지를 불러오지 못했습니다.');
     }
   };
 
   const handleSaveCard = async () => {
     if (!pickedUri) {
-      Alert.alert('이미지 선택', '서포트카드 이미지를 먼저 선택해 주세요.');
+      setFormError('서포트카드 이미지를 먼저 선택해 주세요.');
       return;
     }
     await addSupportCard(cardTitle || '내 서포트 티켓', pickedUri);
     setCardTitle('');
     setPickedUri(null);
+    setFormError(null);
     setAddModalOpen(false);
-    setActiveIndex(0);
+    scrollToCard(0, false);
   };
 
-  const confirmDelete = (card: SupportCard) => {
+  const requestDelete = (card: SupportCard) => {
     if (locked) return;
-    Alert.alert('카드 삭제', `'${card.title}' 카드를 목록에서 삭제할까요?`, [
-      { text: '취소', style: 'cancel' },
-      {
-        text: '삭제',
-        style: 'destructive',
-        onPress: async () => {
-          await removeSupportCard(card.id);
-          setActiveIndex(0);
-        },
-      },
-    ]);
+    setDeleteTarget(card);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    const nextLength = supportCards.length - 1;
+    await removeSupportCard(deleteTarget.id);
+    setDeleteTarget(null);
+    if (nextLength > 0) {
+      const nextIdx = Math.min(safeIndex, nextLength - 1);
+      setActiveIndex(nextIdx);
+      flatListRef.current?.scrollToIndex({ index: nextIdx, animated: false });
+    } else {
+      setActiveIndex(0);
+    }
   };
 
   const openFullscreen = () => {
@@ -239,64 +293,102 @@ export default function SupportScanScreen() {
           </View>
         ) : (
           <>
-            <View style={styles.carouselRow}>
-              <Pressable
-                accessibilityLabel="이전 서포트 카드"
-                disabled={locked || supportCards.length <= 1}
-                onPress={goPrev}
-                style={[
-                  styles.chevronBtn,
-                  (locked || supportCards.length <= 1) && styles.chevronDisabled,
-                ]}
-              >
-                <Ionicons name="chevron-back" size={20} color={COLORS.onSurfaceVariant} />
-              </Pressable>
+            <View style={styles.carouselStage} onLayout={handleCarouselLayout}>
+              <FlatList
+                ref={flatListRef}
+                data={supportCards}
+                keyExtractor={(item) => item.id}
+                horizontal
+                pagingEnabled
+                scrollEnabled={!locked}
+                showsHorizontalScrollIndicator={false}
+                bounces={false}
+                decelerationRate="fast"
+                scrollEventThrottle={16}
+                onScroll={handleCarouselScroll}
+                onMomentumScrollEnd={handleCarouselScroll}
+                style={{ width: carouselSize.width, height: carouselSize.height }}
+                getItemLayout={(_, index) => ({
+                  length: carouselSize.width,
+                  offset: carouselSize.width * index,
+                  index,
+                })}
+                renderItem={({ item }) => (
+                  <View
+                    style={[
+                      styles.slideItem,
+                      { width: carouselSize.width, height: carouselSize.height },
+                    ]}
+                  >
+                    {/* Pure-white >=16px quiet-zone frame */}
+                    <View style={styles.whiteCardFrame}>
+                      <View style={styles.whiteCardHeader}>
+                        <Text style={styles.whiteCardTag}>SUPPORT TICKET</Text>
+                        <View style={styles.whiteCardRightGroup}>
+                          <Text style={styles.whiteCardCode}>{item.code}</Text>
+                          {!locked && (
+                            <Pressable
+                              accessibilityLabel="카드 삭제"
+                              onPress={() => requestDelete(item)}
+                              hitSlop={10}
+                            >
+                              <Ionicons name="trash-outline" size={18} color={COLORS.error} />
+                            </Pressable>
+                          )}
+                        </View>
+                      </View>
 
-              {/* Pure-white >=16px quiet-zone frame */}
-              <View style={styles.whiteCardFrame}>
-                <View style={styles.whiteCardHeader}>
-                  <Text style={styles.whiteCardTag}>SUPPORT TICKET</Text>
-                  <View style={styles.whiteCardRightGroup}>
-                    <Text style={styles.whiteCardCode}>{currentCard.code}</Text>
-                    {!locked && (
-                      <Pressable
-                        accessibilityLabel="카드 삭제"
-                        onPress={() => confirmDelete(currentCard)}
-                        hitSlop={8}
-                      >
-                        <Ionicons name="trash-outline" size={15} color={COLORS.outline} />
-                      </Pressable>
-                    )}
+                      <View style={styles.ticketImageArea}>
+                        <Pressable
+                          onPress={openFullscreen}
+                          style={styles.ticketImageWrapper}
+                        >
+                          <Image
+                            source={getCardImageSource(item)}
+                            style={styles.ticketImage}
+                            resizeMode="contain"
+                          />
+                        </Pressable>
+
+                        {/* 이미지 안쪽 좌·우 오버레이 화살표 */}
+                        {!locked && supportCards.length > 1 && (
+                          <>
+                            <Pressable
+                              accessibilityLabel="이전 서포트 카드"
+                              onPress={goPrev}
+                              hitSlop={8}
+                              style={({ pressed }) => [
+                                styles.innerArrowBtn,
+                                styles.innerArrowLeft,
+                                pressed && styles.innerArrowPressed,
+                              ]}
+                            >
+                              <Ionicons name="chevron-back" size={20} color={COLORS.white} />
+                            </Pressable>
+
+                            <Pressable
+                              accessibilityLabel="다음 서포트 카드"
+                              onPress={goNext}
+                              hitSlop={8}
+                              style={({ pressed }) => [
+                                styles.innerArrowBtn,
+                                styles.innerArrowRight,
+                                pressed && styles.innerArrowPressed,
+                              ]}
+                            >
+                              <Ionicons name="chevron-forward" size={20} color={COLORS.white} />
+                            </Pressable>
+                          </>
+                        )}
+                      </View>
+
+                      <Text style={styles.whiteCardFooter}>
+                        좌우로 스와이프하여 카드를 전환하세요
+                      </Text>
+                    </View>
                   </View>
-                </View>
-
-                <Pressable
-                  onPress={openFullscreen}
-                  style={styles.ticketImageWrapper}
-                >
-                  <Image
-                    source={getCardImageSource(currentCard)}
-                    style={styles.ticketImage}
-                    resizeMode="contain"
-                  />
-                </Pressable>
-
-                <Text style={styles.whiteCardFooter}>
-                  멀티 스캐너 중앙에 QR을 맞춰 대주세요
-                </Text>
-              </View>
-
-              <Pressable
-                accessibilityLabel="다음 서포트 카드"
-                disabled={locked || supportCards.length <= 1}
-                onPress={goNext}
-                style={[
-                  styles.chevronBtn,
-                  (locked || supportCards.length <= 1) && styles.chevronDisabled,
-                ]}
-              >
-                <Ionicons name="chevron-forward" size={20} color={COLORS.onSurfaceVariant} />
-              </Pressable>
+                )}
+              />
             </View>
 
             {/* Card Title & Pagination Indicator */}
@@ -314,7 +406,7 @@ export default function SupportScanScreen() {
                   {supportCards.map((card, i) => (
                     <Pressable
                       key={card.id}
-                      onPress={() => !locked && setActiveIndex(i)}
+                      onPress={() => !locked && scrollToCard(i)}
                       hitSlop={6}
                       style={i === safeIndex ? styles.dotActive : styles.dotInactive}
                     />
@@ -424,11 +516,44 @@ export default function SupportScanScreen() {
               </View>
             )}
 
+            {formError ? <Text style={styles.formErrorText}>{formError}</Text> : null}
+
             <Pressable onPress={handleSaveCard} style={styles.saveModalBtn}>
               <Text style={styles.saveModalBtnText}>오프라인 저장하기</Text>
             </Pressable>
           </View>
         </View>
+      </Modal>
+
+      {/* Delete Confirmation Modal (iOS / Android / Web 공통 동작) */}
+      <Modal
+        visible={Boolean(deleteTarget)}
+        animationType="fade"
+        transparent
+        onRequestClose={() => setDeleteTarget(null)}
+      >
+        <Pressable style={styles.confirmBackdrop} onPress={() => setDeleteTarget(null)}>
+          <Pressable style={styles.confirmBox} onPress={(e) => e.stopPropagation()}>
+            <Text style={styles.confirmTitle}>서포트카드 삭제</Text>
+            <Text style={styles.confirmDesc}>
+              &apos;{deleteTarget?.title}&apos; 카드를 목록에서 삭제할까요?
+            </Text>
+            <View style={styles.confirmActions}>
+              <Pressable
+                onPress={() => setDeleteTarget(null)}
+                style={styles.confirmCancelBtn}
+              >
+                <Text style={styles.confirmCancelText}>취소</Text>
+              </Pressable>
+              <Pressable
+                onPress={handleConfirmDelete}
+                style={styles.confirmDeleteBtn}
+              >
+                <Text style={styles.confirmDeleteText}>삭제</Text>
+              </Pressable>
+            </View>
+          </Pressable>
+        </Pressable>
       </Modal>
 
       {/* Pure-White Fullscreen Tag Modal (Stitch Design) */}
@@ -549,49 +674,42 @@ const styles = StyleSheet.create({
   },
   main: {
     flex: 1,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingVertical: 8,
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  carouselRow: {
+  carouselStage: {
     width: '100%',
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
+    minHeight: 360,
   },
-  chevronBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: COLORS.surfaceContainerHigh,
-    borderWidth: 1,
-    borderColor: COLORS.outlineVariant,
+  slideItem: {
+    paddingHorizontal: 14,
+    paddingVertical: 4,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  chevronDisabled: {
-    opacity: 0.35,
-  },
   whiteCardFrame: {
-    flex: 1,
-    maxWidth: 310,
+    width: '100%',
+    maxWidth: 420,
+    height: '100%',
+    maxHeight: 480,
     backgroundColor: COLORS.safeWhite,
     borderRadius: RADIUS.xl,
     borderWidth: 2,
     borderColor: COLORS.primary,
-    padding: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 10,
+    gap: 8,
   },
   whiteCardHeader: {
     width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    paddingHorizontal: 4,
   },
   whiteCardTag: {
     fontSize: 12,
@@ -610,10 +728,16 @@ const styles = StyleSheet.create({
     color: COLORS.onSafeWhite,
     fontVariant: ['tabular-nums'],
   },
-  ticketImageWrapper: {
+  ticketImageArea: {
+    flex: 1,
     width: '100%',
-    aspectRatio: 1,
-    maxHeight: 260,
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ticketImageWrapper: {
+    flex: 1,
+    width: '100%',
     backgroundColor: COLORS.safeWhite,
     alignItems: 'center',
     justifyContent: 'center',
@@ -621,6 +745,29 @@ const styles = StyleSheet.create({
   ticketImage: {
     width: '100%',
     height: '100%',
+  },
+  innerArrowBtn: {
+    position: 'absolute',
+    top: '50%',
+    marginTop: -18,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(11, 14, 23, 0.48)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.28)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  innerArrowLeft: {
+    left: 6,
+  },
+  innerArrowRight: {
+    right: 6,
+  },
+  innerArrowPressed: {
+    backgroundColor: 'rgba(11, 14, 23, 0.78)',
+    transform: [{ scale: 0.94 }],
   },
   whiteCardFooter: {
     fontSize: 12,
@@ -630,8 +777,9 @@ const styles = StyleSheet.create({
   },
   paginationBlock: {
     alignItems: 'center',
-    gap: 6,
-    marginVertical: 10,
+    gap: 5,
+    marginVertical: 8,
+    paddingHorizontal: 16,
   },
   cardTitleText: {
     fontSize: 18,
@@ -682,6 +830,7 @@ const styles = StyleSheet.create({
     width: '100%',
     flexDirection: 'row',
     gap: 12,
+    paddingHorizontal: 16,
     paddingBottom: 6,
   },
   secondaryActionBtn: {
@@ -830,6 +979,69 @@ const styles = StyleSheet.create({
   },
   saveModalBtnText: {
     color: COLORS.onPrimary,
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  formErrorText: {
+    color: COLORS.error,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  confirmBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.72)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  confirmBox: {
+    width: '100%',
+    maxWidth: 320,
+    backgroundColor: COLORS.surfaceContainer,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: COLORS.outlineVariant,
+    padding: 20,
+    gap: 12,
+  },
+  confirmTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: COLORS.onSurface,
+  },
+  confirmDesc: {
+    fontSize: 14,
+    color: COLORS.onSurfaceVariant,
+    lineHeight: 20,
+  },
+  confirmActions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 4,
+  },
+  confirmCancelBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.surfaceContainerHigh,
+    borderWidth: 1,
+    borderColor: COLORS.outlineVariant,
+    alignItems: 'center',
+  },
+  confirmCancelText: {
+    color: COLORS.onSurface,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  confirmDeleteBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.error,
+    alignItems: 'center',
+  },
+  confirmDeleteText: {
+    color: COLORS.white,
     fontSize: 14,
     fontWeight: '800',
   },

@@ -46,7 +46,7 @@ const QUICK_BOSS_LIST: SixStarChip[] = [
 export default function MatchupSearchScreen() {
   const { acquiredIds } = useTagStar();
   const { boss: bossParam } = useLocalSearchParams<{ boss?: string }>();
-  const [query, setQuery] = useState(bossParam || '잠만보');
+  const [query, setQuery] = useState(bossParam || '');
   const [lastBossParam, setLastBossParam] = useState(bossParam);
   if (bossParam && bossParam !== lastBossParam) {
     setLastBossParam(bossParam);
@@ -55,10 +55,12 @@ export default function MatchupSearchScreen() {
   const [searchFocused, setSearchFocused] = useState(false);
   const [ownedOnly, setOwnedOnly] = useState(false);
 
+  const hasQuery = query.trim().length > 0;
+
   const matchedTargets = useMemo(() => {
-    if (!query.trim()) return QUICK_BOSS_LIST;
+    if (!hasQuery) return [];
     return QUICK_BOSS_LIST.filter((chip) => matchesKoreanSearch(chip.nameKo, query));
-  }, [query]);
+  }, [hasQuery, query]);
 
   const selectedBoss = matchedTargets[0] ?? null;
 
@@ -166,8 +168,21 @@ export default function MatchupSearchScreen() {
 
       {!selectedBoss ? (
         <View style={styles.emptyBox}>
-          <Ionicons name="search-outline" size={38} color={COLORS.onSurfaceVariant} />
-          <Text style={styles.emptyText}>일치하는 6성 포켓몬이 없습니다.</Text>
+          <Ionicons
+            name={hasQuery ? 'alert-circle-outline' : 'search-outline'}
+            size={42}
+            color={hasQuery ? COLORS.onSurfaceVariant : COLORS.primary}
+          />
+          <Text style={styles.emptyTitle}>
+            {hasQuery
+              ? '일치하는 6성 포켓몬이 없습니다'
+              : '상대 보스 포켓몬을 검색해 주세요'}
+          </Text>
+          <Text style={styles.emptyText}>
+            {hasQuery
+              ? '다른 이름이나 초성으로 다시 검색해 보세요.'
+              : '포켓몬 이름 또는 초성(예: 잠만보, ㅈㅁㅂ)을 입력하거나\n위 빠른 선택 칩을 누르면 유리한 6성 칩을 추천합니다.'}
+          </Text>
         </View>
       ) : (
         <FlatList
@@ -600,7 +615,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
-    padding: 24,
+    padding: 28,
+  },
+  emptyTitle: {
+    color: COLORS.onSurface,
+    fontSize: 16,
+    fontWeight: '800',
+    textAlign: 'center',
   },
   emptyRecommendCard: {
     borderRadius: RADIUS.lg,
